@@ -1,0 +1,197 @@
+/* @zsuite/ui tokens. Generated from tokens.json by scripts/build-tokens.ts: do not edit. */
+
+/* Color scheme follows @ui-sdk createColorScheme: data-color-scheme="system" | "light" | "dark". */
+:root,
+[data-color-scheme="system"] {
+  color-scheme: light dark;
+}
+
+[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+[data-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
+:root,
+[data-color-scheme] {
+  --zs-canvas: light-dark(#eef1f5, #020817);
+  --zs-surface-raised: light-dark(#ffffff, #0f172a);
+  --zs-sidebar: var(--zs-surface-raised);
+  --ui-background: light-dark(#ffffff, #020817);
+  --ui-foreground: light-dark(#020817, #f1f5f9);
+  --ui-muted: light-dark(#e2e7ee, #1e293b);
+  --ui-muted-foreground: light-dark(#475569, #94a3b8);
+  --ui-border: light-dark(#d5dbe4, #273449);
+  --ui-input: light-dark(#6b7a90, #64748b);
+  --ui-primary: #f97316;
+  --ui-primary-foreground: #020817;
+  --zs-bevel: var(--ui-primary);
+  --zs-primary-border: light-dark(#ea580c, #f97316);
+  --zs-accent-text: light-dark(#b13a0a, #fb923c);
+  --zs-accent-soft: light-dark(#fef1e8, #2b2228);
+  --zs-accent-soft-foreground: light-dark(#9a3412, #fdba74);
+  --ui-ring: light-dark(#cf4f0b, #f97316);
+  --ui-ring-border: light-dark(#cf4f0b, #f97316);
+  --ui-destructive: light-dark(#b91c1c, #f87171);
+  --zs-danger-solid: light-dark(#b91c1c, #f87171);
+  --zs-danger-solid-foreground: light-dark(#ffffff, #020817);
+  --zs-danger-soft: light-dark(#fee2e2, #450a0a);
+  --zs-danger-soft-foreground: light-dark(#b91c1c, #fca5a5);
+  --zs-success: light-dark(#166534, #4ade80);
+  --zs-success-soft: light-dark(#dcfce7, #14532d);
+  --zs-success-soft-foreground: light-dark(#14532d, #bbf7d0);
+  --zs-warning: #facc15;
+  --zs-warning-foreground: #020817;
+  --zs-warning-text: light-dark(#854d0e, #facc15);
+  --zs-warning-soft: light-dark(#fef9c3, #422006);
+  --zs-warning-soft-foreground: light-dark(#854d0e, #fde047);
+  --zs-info: light-dark(#1d4ed8, #60a5fa);
+  --zs-info-soft: light-dark(#dbeafe, #172554);
+  --zs-info-soft-foreground: light-dark(#1d4ed8, #93c5fd);
+  --zs-hatch: light-dark(rgba(71, 85, 105, 0.2), rgba(148, 163, 184, 0.16));
+  --zs-hatch-danger: light-dark(rgba(185, 28, 28, 0.14), rgba(248, 113, 113, 0.13));
+  --ui-overlay: light-dark(rgba(2, 8, 23, 0.4), rgba(0, 0, 0, 0.6));
+  --zs-chart-1: light-dark(#f47230, #e76624);
+  --zs-chart-2: light-dark(#257de0, #338ced);
+  --zs-chart-3: light-dark(#00b894, #00a888);
+  --zs-chart-4: light-dark(#6a4ce2, #9887ef);
+  --zs-chart-5: light-dark(#ee7fac, #e24d8b);
+  --ui-shadow: 0 1px 2px light-dark(rgba(2, 8, 23, 0.06), rgba(0, 0, 0, 0.5)), 0 8px 24px -8px light-dark(rgba(2, 8, 23, 0.18), rgba(0, 0, 0, 0.7));
+}
+
+:root {
+  --zs-spacing-compact: 3px;
+  --zs-spacing-comfortable: 4.5px;
+  --zs-space-1: 4px;
+  --zs-space-2: 8px;
+  --zs-space-3: 12px;
+  --zs-space-4: 16px;
+  --zs-space-6: 24px;
+  --zs-space-8: 32px;
+  --ui-radius: 0px;
+  --zs-cut-xs: 3px;
+  --zs-cut-sm: 5px;
+  --zs-cut-md: 8px;
+  --zs-cut-lg: 14px;
+  --zs-edge-width: 1px;
+  --zs-bevel-width: 3px;
+  --zs-hatch-angle: 135deg;
+  --zs-hatch-stripe: 2px;
+  --zs-hatch-pitch: 7px;
+  --zs-slant: 7px;
+  --zs-font-size-compact: 13px;
+  --zs-font-size-comfortable: 14px;
+  --zs-row-compact: 28px;
+  --zs-row-comfortable: 44px;
+  --ui-line-height: 1.5;
+  --zs-font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --zs-font-sans: Barlow, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --zs-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ui-font-sans: var(--zs-font-sans);
+  --ui-font-mono: var(--zs-font-mono);
+}
+
+:root,
+[data-density="comfortable"] {
+  --ui-spacing: var(--zs-spacing-comfortable);
+  --ui-font-size: var(--zs-font-size-comfortable);
+  --zs-row-height: var(--zs-row-comfortable);
+  --zs-cut-chip: var(--zs-cut-sm);
+  --zs-cut-control: var(--zs-cut-md);
+  --zs-cut-container: var(--zs-cut-lg);
+  --zs-gutter: var(--zs-space-6);
+  --zs-stat-size: 2.5rem;
+}
+
+[data-density="compact"] {
+  --ui-spacing: var(--zs-spacing-compact);
+  --ui-font-size: var(--zs-font-size-compact);
+  --zs-row-height: var(--zs-row-compact);
+  --zs-cut-chip: var(--zs-cut-xs);
+  --zs-cut-control: var(--zs-cut-sm);
+  --zs-cut-container: var(--zs-cut-md);
+  --zs-gutter: var(--zs-space-3);
+  --zs-stat-size: 1.75rem;
+}
+
+/* Text styles. Display styles are uppercased by CSS: write the words in sentence case. */
+.zs-display {
+  font-family: var(--zs-font-display);
+  font-size: 36px;
+  line-height: 38px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.zs-title {
+  font-family: var(--zs-font-display);
+  font-size: 28px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.zs-stat {
+  font-family: var(--zs-font-display);
+  font-size: 40px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+.zs-heading {
+  font-family: var(--zs-font-display);
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.zs-action {
+  font-family: var(--zs-font-display);
+  font-size: 15px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.zs-label {
+  font-family: var(--zs-font-display);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.zs-body {
+  font-family: var(--zs-font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.zs-body-compact {
+  font-family: var(--zs-font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.zs-amount {
+  font-family: var(--zs-font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.zs-caption {
+  font-family: var(--zs-font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+.zs-mono {
+  font-family: var(--zs-font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
