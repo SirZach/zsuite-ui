@@ -45,6 +45,19 @@ describe("the cut in components.css", () => {
   });
 });
 
+describe("alert dialogs in components.css", () => {
+  test("every selector that styles a dialog-* slot styles its alert-dialog-* twin", () => {
+    const selectors = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1] ?? "");
+    const missing = selectors.flatMap((s) =>
+      slots(s)
+        .filter((slot) => slot?.startsWith("dialog-") && !slots(s).includes(`alert-${slot}`))
+        .map((slot) => `${slot} in ${s.trim().slice(0, 60)}`),
+    );
+    expect(selectors.some((s) => slots(s).includes("alert-dialog-content"))).toBe(true);
+    expect(missing).toEqual([]);
+  });
+});
+
 describe("zsuite parts in components.css", () => {
   test("every zs-* slot is rendered by a React part or documented", async () => {
     const read = (path: string) => Bun.file(new URL(`../${path}`, import.meta.url)).text();

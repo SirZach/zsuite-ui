@@ -82,6 +82,7 @@ svg[data-icon] {
 /* Sizes: each part's chamfer role. Any element takes one with data-cut. */
 :is(
   [data-slot="button"], [data-slot="dialog-trigger"], [data-slot="dialog-close"], [data-slot="menu-trigger"],
+  [data-slot="alert-dialog-trigger"], [data-slot="alert-dialog-close"],
   [data-slot="tooltip-trigger"], [data-slot="popover-trigger"], [data-slot="toast-action"],
   [data-slot="pagination-link"], [data-slot="pagination-previous"], [data-slot="pagination-next"],
   [data-slot="zs-nav-item"], [data-slot="zs-app-link"], [data-slot="tabs-tab"],
@@ -90,7 +91,7 @@ svg[data-icon] {
   --zs-cut: var(--zs-cut-control);
 }
 
-:is([data-slot="zs-card"], [data-slot="dialog-content"], [data-slot="toast"]) {
+:is([data-slot="zs-card"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="toast"]) {
   --zs-cut: var(--zs-cut-container);
 }
 
@@ -116,10 +117,12 @@ svg[data-icon] {
 */
 :where(
   [data-slot="button"], [data-slot="dialog-trigger"], [data-slot="dialog-close"], [data-slot="menu-trigger"],
+  [data-slot="alert-dialog-trigger"], [data-slot="alert-dialog-close"],
   [data-slot="tooltip-trigger"], [data-slot="popover-trigger"], [data-slot="toast-action"],
   [data-slot="pagination-link"], [data-slot="pagination-previous"], [data-slot="pagination-next"],
   [data-slot="zs-nav-item"], [data-slot="zs-app-link"], [data-slot="tabs-tab"], [data-slot="zs-card"],
-  [data-slot="dialog-content"], [data-slot="toast"], [data-slot="menu-content"], [data-slot="select-content"],
+  [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="toast"],
+  [data-slot="menu-content"], [data-slot="select-content"],
   [data-slot="popover-content"], [data-slot="zs-badge"], [data-slot="tooltip-content"], [data-slot="checkbox"],
   [data-slot="switch"], [data-slot="switch-thumb"], [data-cut]
 ) {
@@ -185,8 +188,8 @@ svg[data-icon] {
 
         /* Parts in the page flow anchor their frame; popups and dialogs are already positioned. */
         &:not(:where(
-          [data-slot="dialog-content"], [data-slot="toast"], [data-slot="menu-content"],
-          [data-slot="select-content"], [data-slot="popover-content"], [data-slot="tooltip-content"]
+          [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="toast"],
+          [data-slot="menu-content"], [data-slot="select-content"], [data-slot="popover-content"], [data-slot="tooltip-content"]
         )) {
           position: relative;
         }
@@ -232,7 +235,9 @@ svg[data-icon] {
 :is(
   [data-slot="button"],
   [data-slot="dialog-trigger"],
+  [data-slot="alert-dialog-trigger"],
   [data-slot="dialog-close"],
+  [data-slot="alert-dialog-close"],
   [data-slot="menu-trigger"]:not([data-slot="menu-content"] *),
   [data-slot="tooltip-trigger"],
   [data-slot="popover-trigger"],
@@ -647,14 +652,14 @@ svg[data-icon] {
 
 /* ---------- Dialog ---------- */
 
-[data-slot="dialog-backdrop"] {
+[data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"] {
   position: fixed;
   inset: 0;
   z-index: 50;
   background: var(--ui-overlay);
 }
 
-[data-slot="dialog-content"] {
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
   --zs-edge: var(--ui-border);
   position: fixed;
   inset: 0;
@@ -673,7 +678,7 @@ svg[data-icon] {
   line-height: var(--ui-line-height);
 }
 
-[data-slot="dialog-title"] {
+[data-slot="dialog-title"], [data-slot="alert-dialog-title"] {
   margin: 0;
   font-family: var(--zs-font-display);
   font-size: 1.375rem;
@@ -683,7 +688,7 @@ svg[data-icon] {
   text-transform: uppercase;
 }
 
-[data-slot="dialog-description"] {
+[data-slot="dialog-description"], [data-slot="alert-dialog-description"] {
   margin: 0;
   color: var(--ui-muted-foreground);
 }
