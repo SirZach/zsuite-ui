@@ -1,0 +1,5 @@
+[install]
+# Only resolve npm versions published at least 7 days ago. @ui-sdk is pinned on purpose to a
+# newer release, so it is exempt.
+minimumReleaseAge = 604800 # 7 days, in seconds
+minimumReleaseAgeExcludes = ["@ui-sdk/core", "@ui-sdk/react"]
