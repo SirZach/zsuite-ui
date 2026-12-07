@@ -107,7 +107,7 @@
       "id": "rounded-class",
       "severity": "warn",
       "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
-      "regex": "(?<=(?:\\bclass(?:Name)?\\s*=\\s*\\{?\\s*|\\b(?:cn|cva|clsx|twMerge|twJoin)\\(\\s*)[\"'`][^\"'`]*|@apply\\s[^;]*)(?<![\\w-])((?:[\\w-]+:)*rounded(?:-(?!none(?![\\w-]))[\\w\\[\\]().%/-]+)?)(?![\\w-])",
+      "regex": "(?<![\\w-])(?=(?:[\\w-]+:)*rounded(?![\\w]))(?<=(?:\\bclass(?:Name)?\\s*=\\s*\\{?\\s*|\\b(?:cn|cva|clsx|twMerge|twJoin)\\(\\s*)[\"'`][^\"'`]*|@apply\\s[^;]*)((?:[\\w-]+:)*rounded(?:-(?!none(?![\\w-]))[\\w\\[\\]().%/-]+)?)(?![\\w-])",
       "message": "Rounded corners in a class list. The Cut has no radius: parts are chamfered or square.",
       "fix": "Drop it. Buttons, cards and badges are cut by the theme; for other elements add data-cut=\"sm\", \"md\" or \"lg\"."
     },
@@ -139,7 +139,7 @@
       "id": "legacy-dark-class",
       "severity": "warn",
       "globs": ["**/*.{html,ts,tsx,css}"],
-      "regex": "<html[^>]*\\bclass=\"[^\"]*\\bdark\\b|classList\\.(?:add|toggle|remove)\\(\\s*[\"']dark[\"']|@custom-variant\\s+dark\\s*\\(\\s*&:is\\(\\.dark",
+      "regex": "<html\\b[^<>]*\\bclass=\"[^\"]*\\bdark\\b|classList\\.(?:add|toggle|remove)\\(\\s*[\"']dark[\"']|@custom-variant\\s+dark\\s*\\(\\s*&:is\\(\\.dark",
       "message": "A .dark class switch. zsuite follows data-color-scheme.",
       "fix": "Use createColorScheme from @ui-sdk/core, which writes data-color-scheme on <html>; the dark: variant in @zsuite/ui/tailwind.css follows it."
     },

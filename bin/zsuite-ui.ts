@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // zsuite-ui audit: checks whether an app applies the zsuite theme, from manifest.json's rules.
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import manifest from "../manifest.json";
@@ -79,14 +79,31 @@ function readJson(path: string): Record<string, unknown> | null {
   }
 }
 
-const isWebPackage = (dir: string) => existsSync(join(dir, "index.html")) && existsSync(join(dir, "package.json"));
+/** Files over this size (bundles, fixtures) are not scanned. */
+const MAX_BYTES = 1_000_000;
 
-/** The app's web package: appDir itself, or apps/web, or the first apps/* or packages/* with an index.html. */
-function findWebDir(appDir: string): string | null {
-  if (isWebPackage(appDir)) return appDir;
+/** The real path of `path` when it is a file (or a directory) inside `root`, else null. */
+function inside(root: string, path: string, kind: "file" | "dir" = "file"): string | null {
+  try {
+    const real = realpathSync(path);
+    const stat = statSync(real);
+    const isKind = kind === "file" ? stat.isFile() : stat.isDirectory();
+    return isKind && (real === root || real.startsWith(root + sep)) ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+const isWebPackage = (root: string, dir: string) =>
+  inside(root, dir, "dir") === dir && !!inside(root, join(dir, "index.html")) && !!inside(root, join(dir, "package.json"));
+
+/** The app's web package: the app dir itself, or apps/web, or the first apps/* or packages/* with an index.html. */
+function findWebDir(root: string): string | null {
+  if (isWebPackage(root, root)) return root;
   const candidates = ["apps", "packages"].flatMap((group) => {
-    const dir = join(appDir, group);
-    return existsSync(dir) ? readdirSync(dir).sort().map((name) => join(dir, name)).filter(isWebPackage) : [];
+    const dir = join(root, group);
+    if (!inside(root, dir, "dir")) return [];
+    return readdirSync(dir).sort().map((name) => join(dir, name)).filter((d) => isWebPackage(root, d));
   });
   return candidates.find((dir) => basename(dir) === "web") ?? candidates[0] ?? null;
 }
@@ -114,7 +131,7 @@ function walk(dir: string, root: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       if (!manifest.scan.skipDirs.includes(entry.name)) walk(join(dir, entry.name), root, out);
-    } else if (entry.isFile()) {
+    } else if (entry.isFile() && statSync(join(dir, entry.name)).size <= MAX_BYTES) {
       out.push(relative(root, join(dir, entry.name)));
     }
   }
@@ -139,13 +156,13 @@ function parsePage(html: string): Page {
 
 const pinnedTag = (spec: string | undefined) => spec?.match(/#(v\d+\.\d+\.\d+[\w.-]*)$/)?.[1] ?? null;
 
-function context(appDir: string, app: string | undefined): Context {
+function context(dir: string, app: string | undefined): Context {
+  const appDir = realpathSync(dir);
   const webDir = findWebDir(appDir);
-  if (!webDir) throw new Error(`No web app found in ${appDir}: expected index.html and package.json, or apps/*/index.html.`);
+  if (!webDir) throw new Error(`No web app found in ${dir}: expected index.html and package.json, or apps/*/index.html.`);
   const { deps, names } = packages([appDir, webDir]);
   const id = app ?? inferApp([...names, basename(appDir), basename(webDir)]);
   const cache = new Map<string, string>();
-  const root = realpathSync(appDir);
   return {
     appDir,
     webDir,
@@ -164,14 +181,7 @@ function context(appDir: string, app: string | undefined): Context {
     },
     where: (file) => relative(appDir, join(webDir, file)) || ".",
     page: parsePage(readFileSync(join(webDir, "index.html"), "utf8")),
-    inside(path) {
-      try {
-        const real = realpathSync(path);
-        return (real === root || real.startsWith(root + sep)) && statSync(real).isFile() ? real : null;
-      } catch {
-        return null;
-      }
-    },
+    inside: (path) => inside(appDir, path),
   };
 }
 
@@ -195,12 +205,15 @@ function checkDependency({ deps }: Context): Outcome {
 
 type Import = { specifier: string; layer: string | null; line: number };
 
+/** The @import lines of a stylesheet, one per line as written, comments skipped. */
 function cssImports(text: string): Import[] {
-  return [...text.matchAll(/@import\s+(?:url\()?["']([^"']+)["']\)?\s*([^;]*);/g)].map((m) => ({
-    specifier: m[1] ?? "",
-    layer: m[2]?.match(/layer\(\s*([\w.-]+)\s*\)/)?.[1] ?? null,
-    line: text.slice(0, m.index).split("\n").length,
-  }));
+  return blankComments(text)
+    .split("\n")
+    .flatMap((line, i) => {
+      const m = /^\s*@import\s+(?:url\()?["']([^"']+)["']\)?([^;]*)/.exec(line);
+      if (!m) return [];
+      return [{ specifier: m[1] ?? "", layer: /layer\(\s*([\w.-]+)\s*\)/.exec(m[2] ?? "")?.[1] ?? null, line: i + 1 }];
+    });
 }
 
 /** The documented import order, in the stylesheet that pulls in the theme. */

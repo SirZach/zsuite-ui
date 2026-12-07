@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AuditResult, audit } from "../bin/zsuite-ui.ts";
 import manifest from "../manifest.json";
@@ -232,6 +232,75 @@ describe("the command line", () => {
     const { code, out } = cli(["audit", dir, "--remote", "--json"], { env: { PATH: join(repoRoot, "tests/.tmp/empty-path") } });
     expect(code).toBe(0);
     expect(JSON.parse(out).checks.at(-1)).toMatchObject({ id: "remote-version", status: "warn" });
+  });
+});
+
+describe("failure paths and limits", () => {
+  const staged = (files: Record<string, string> = {}) => {
+    const dir = stageFixture("applied-app", { icons: ZBAY_ICONS });
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
+    return dir;
+  };
+  const SNIPPET = readFileSync(join(repoRoot, "tests/fixtures/applied-app/src/styles.css"), "utf8");
+  const cssIssues = (styles: string) =>
+    audit(staged({ "src/styles.css": styles })).findings.filter((f) => f.check === "css-imports").map((f) => f.message);
+
+  test("fails imports out of order", () => {
+    const [layer, tailwind, web, theme, bridge] = SNIPPET.trim().split("\n");
+    expect(cssIssues([layer, tailwind, theme, web, bridge].join("\n"))).toEqual([
+      expect.stringContaining('"@zsuite/ui/theme.css" is out of order'),
+    ]);
+  });
+
+  test("fails web.css outside the components layer, and the theme inside another layer", () => {
+    const wrong = SNIPPET.replace("web.css\" layer(components)", "web.css\"").replace("theme.css\"", "theme.css\" layer(base)");
+    expect(cssIssues(wrong)).toEqual([
+      'Import "@ui-sdk/core/web.css" with layer(components).',
+      'Import "@zsuite/ui/theme.css" without layer(base).',
+    ]);
+  });
+
+  test("exits 0 when the only problems are warnings", () => {
+    const dir = staged({ "src/Card.tsx": 'export const Card = () => <div className="rounded-lg" />;\n' });
+    const { code, out } = cli(["audit", dir]);
+    expect(code).toBe(0);
+    expect(out).toContain("rounded-class               WARN");
+  });
+
+  test("exits 2 when there is no web app", () => {
+    const empty = join(repoRoot, "tests/.tmp/empty-app");
+    rmSync(empty, { recursive: true, force: true });
+    mkdirSync(join(empty, "index.html"), { recursive: true });
+    writeFileSync(join(empty, "package.json"), "{}");
+    const { code, err } = cli(["audit", empty]);
+    expect(code).toBe(2);
+    expect(err).toContain("No web app found");
+  });
+
+  test("does not follow a web app that links outside the app dir", () => {
+    const app = join(repoRoot, "tests/.tmp/linked-app");
+    rmSync(app, { recursive: true, force: true });
+    mkdirSync(join(app, "apps"), { recursive: true });
+    symlinkSync(stageFixture("applied-app"), join(app, "apps/web"), "dir");
+    expect(cli(["audit", app]).code).toBe(2);
+  });
+
+  test("skips files over 1MB and stays linear on pathological input", () => {
+    const big = `.x { color: #0654ba; }\n${" ".repeat(1_100_000)}`;
+    const nasty = `@import "a" ${"x".repeat(200_000)}\n<link ${"<link ".repeat(50_000)}`;
+    const started = performance.now();
+    const result = audit(staged({ "src/big.css": big, "src/nasty.css": nasty }));
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(result.findings.some((f) => f.file === "src/big.css")).toBe(false);
+  });
+
+  test("keeps a stable JSON shape", () => {
+    const { out } = cli(["audit", staged(), "--json"]);
+    const json = JSON.parse(out);
+    expect(Object.keys(json)).toEqual(["app", "appDir", "webDir", "rules", "coverage", "checks", "findings"]);
+    for (const check of json.checks) {
+      expect(["id", "status", "summary", "fix"]).toEqual(expect.arrayContaining(Object.keys(check)));
+    }
   });
 });
 
