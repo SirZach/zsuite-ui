@@ -227,21 +227,6 @@ svg[data-icon] {
   --zs-hatch-color: var(--zs-hatch-danger);
 }
 
-/* The slant: a parallelogram behind group and section labels. */
-[data-slot="zs-slant"] {
-  display: inline-block;
-  padding: calc(var(--ui-spacing) * 0.5) calc(var(--zs-slant) + var(--ui-spacing) * 1.5);
-  background: var(--zs-surface-raised);
-  color: var(--ui-foreground);
-  font-family: var(--zs-font-display);
-  font-size: calc(var(--ui-font-size) + 0.0625rem);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  clip-path: polygon(var(--zs-slant) 0, 100% 0, calc(100% - var(--zs-slant)) 100%, 0 100%);
-}
-
 /* ---------- Buttons (@ui-sdk button and every button-like part) ---------- */
 
 :is(
@@ -889,20 +874,6 @@ svg[data-icon] {
   --zs-table-surface: var(--zs-surface-raised);
 }
 
-[data-slot="zs-card-header"] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(var(--ui-spacing) * 2);
-  margin: 0;
-  font-family: var(--zs-font-display);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.25;
-  text-transform: uppercase;
-}
-
 [data-slot="zs-stat"] {
   display: flex;
   flex-direction: column;
@@ -1034,13 +1005,6 @@ svg[data-icon] {
   & td > [data-slot="input"] {
     height: calc(var(--zs-row-height) - var(--ui-spacing) * 2);
   }
-
-  & [data-slot="zs-note"] {
-    margin-inline-start: calc(var(--ui-spacing) * 2);
-    color: var(--zs-warning-text);
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
 }
 
 /* The panel that holds a table is a Card with no padding. */
@@ -1127,16 +1091,6 @@ svg[data-icon] {
   & > [data-slot="zs-money"] {
     margin-inline-start: auto;
   }
-}
-
-[data-slot="zs-nav-label"] {
-  padding: calc(var(--ui-spacing) * 4) calc(var(--ui-spacing) * 2.5) calc(var(--ui-spacing) * 1);
-  color: var(--ui-muted-foreground);
-  font-family: var(--zs-font-display);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 [data-slot="zs-shell-main"] {

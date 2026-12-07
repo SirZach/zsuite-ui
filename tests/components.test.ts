@@ -44,3 +44,16 @@ describe("the cut in components.css", () => {
     expect(css).not.toMatch(/\.cut-[a-z]/);
   });
 });
+
+describe("zsuite parts in components.css", () => {
+  test("every zs-* slot is rendered by a React part or documented", async () => {
+    const read = (path: string) => Bun.file(new URL(`../${path}`, import.meta.url)).text();
+    const react = await Promise.all(
+      ["AppShell", "Badge", "Money", "StatTile", "Wordmark"].map((name) => read(`src/react/${name}.tsx`)),
+    );
+    const docs = await Promise.all(["README.md", "skills/zsuite-theme/references/cut.md"].map(read));
+    const used = [...react, ...docs].join("\n");
+    const styled = new Set([...css.matchAll(/data-slot="(zs-[\w-]+)"/g)].map((m) => m[1] ?? ""));
+    expect([...styled].filter((slot) => !used.includes(`"${slot}"`))).toEqual([]);
+  });
+});
