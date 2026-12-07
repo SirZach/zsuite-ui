@@ -1,12 +1,4 @@
 {
-  "name": "@zsuite/ui",
-  "version": "0.1.0",
-  "repository": "https://github.com/SirZach/zsuite-ui",
-  "install": "github:SirZach/zsuite-ui#v0.1.0",
-  "uiSdk": {
-    "version": "0.1.0-beta.24",
-    "packages": ["@ui-sdk/core", "@ui-sdk/react"]
-  },
   "cssImports": [
     { "specifier": "@ui-sdk/core/layer.css" },
     { "specifier": "tailwindcss", "tailwind": true },
@@ -15,20 +7,8 @@
     { "specifier": "@zsuite/ui/tailwind.css", "tailwind": true }
   ],
   "rootAttributes": {
-    "data-density": {
-      "values": ["compact", "comfortable"],
-      "required": true
-    },
-    "data-color-scheme": {
-      "values": ["system", "light", "dark"],
-      "required": false,
-      "note": "Written by @ui-sdk createColorScheme. Absent means system."
-    }
-  },
-  "fonts": {
-    "display": "Barlow Condensed",
-    "sans": "Barlow",
-    "mono": "ui-monospace"
+    "data-density": ["compact", "comfortable"],
+    "data-color-scheme": ["system", "light", "dark"]
   },
   "themeColor": {
     "light": "#eef1f5",

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AuditResult, audit } from "../bin/zsuite-ui.ts";
 import manifest from "../manifest.json";
@@ -24,12 +24,13 @@ const git = (dir: string, ...args: string[]) =>
   Bun.spawnSync(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-C", dir, ...args]);
 
 describe("manifest", () => {
-  test("matches the package version and its @ui-sdk pins", () => {
-    expect(manifest.version).toBe(pkg.version);
-    expect(manifest.install).toBe(`github:SirZach/zsuite-ui#v${pkg.version}`);
-    for (const name of manifest.uiSdk.packages) {
-      expect(pkg.peerDependencies[name as keyof typeof pkg.peerDependencies]).toBe(manifest.uiSdk.version);
-    }
+  test("holds only what the audit reads; the version and pins come from package.json", () => {
+    expect(Object.keys(manifest).sort()).toEqual(["apps", "cssImports", "forbiddenPatterns", "rootAttributes", "scan", "themeColor"]);
+    for (const values of Object.values(manifest.rootAttributes)) expect(Array.isArray(values)).toBe(true);
+  });
+
+  test("the plugin's version is the package's", async () => {
+    expect((await Bun.file(join(repoRoot, ".claude-plugin/plugin.json")).json()).version).toBe(pkg.version);
   });
 
   test("the README and theme.css document the manifest's import order", async () => {
@@ -41,12 +42,9 @@ describe("manifest", () => {
     expect(header).toContain(snippet);
   });
 
-  test("names icons that ship in assets/icons", async () => {
-    for (const app of Object.values(manifest.apps)) {
-      for (const icon of Object.values(app.icons ?? {})) {
-        expect(await Bun.file(join(repoRoot, "assets/icons", icon)).exists()).toBe(true);
-      }
-    }
+  test("names every icon that ships in assets/icons, and only those", () => {
+    const named = Object.values(manifest.apps).flatMap((app) => Object.values(app.icons ?? {}));
+    expect(named.sort()).toEqual(readdirSync(join(repoRoot, "assets/icons")).sort());
   });
 
   const SAMPLES: Record<string, { bad: string[]; good: string[] }> = {
@@ -92,6 +90,7 @@ describe("audit of an app that applies the theme", () => {
 
   test("passes every check with full coverage", () => {
     const result = audit(dir);
+    expect(result.rules).toBe(pkg.version);
     expect(result.app).toBe("zbay");
     expect(result.checks.filter((c) => c.status !== "pass")).toEqual([]);
     expect(result.coverage).toBe(100);
@@ -315,6 +314,12 @@ describe("audit of a legacy app (shadcn on base-ui, plus an @theme palette)", ()
   test("finds the web app in the monorepo and infers znab", () => {
     expect(result.webDir).toBe("apps/web");
     expect(result.app).toBe("znab");
+  });
+
+  test("asks for the package's own install spec and @ui-sdk pin", () => {
+    const messages = result.findings.filter((f) => f.check === "dependency").map((f) => f.message);
+    expect(messages[0]).toContain(`github:SirZach/zsuite-ui#v${pkg.version}`);
+    expect(messages[1]).toContain(`exactly ${pkg.peerDependencies["@ui-sdk/core"]}`);
   });
 
   test("fails the theme checks and warns on the softer patterns", () => {

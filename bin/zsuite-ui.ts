@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import manifest from "../manifest.json";
+import pkg from "../package.json";
 
 type Severity = "warn" | "fail";
 type Status = "pass" | Severity;
@@ -63,6 +64,10 @@ type Attributes = Record<string, string>;
 type Page = { html: Attributes; links: Attributes[]; metas: Attributes[] };
 
 const packageRoot = join(import.meta.dir, "..");
+/** The GitHub owner/repo this package installs from, and what the audit asks apps to pin. */
+const repo = pkg.repository.url.replace(/^git\+|\.git$/g, "");
+const install = `github:${repo.replace("https://github.com/", "")}#v${pkg.version}`;
+const uiSdkPins = Object.entries(pkg.peerDependencies).filter(([name]) => name.startsWith("@ui-sdk/"));
 const RANK: Record<Status, number> = { pass: 0, warn: 1, fail: 2 };
 const LINE_COMMENT = /^\s*\/\//;
 /** Block comments blanked to spaces, so line numbers and offsets still match. */
@@ -190,14 +195,14 @@ function checkDependency({ deps }: Context): Outcome {
   const issues: Issue[] = [];
   const zsuite = deps["@zsuite/ui"];
   if (!zsuite) {
-    issues.push({ severity: "fail", message: `@zsuite/ui is not a dependency. Add "${manifest.install}".` });
+    issues.push({ severity: "fail", message: `@zsuite/ui is not a dependency. Add "${install}".` });
   } else if (!pinnedTag(zsuite)) {
-    issues.push({ severity: "warn", message: `@zsuite/ui is "${zsuite}", not pinned to a tag such as ${manifest.install}.` });
+    issues.push({ severity: "warn", message: `@zsuite/ui is "${zsuite}", not pinned to a tag such as ${install}.` });
   }
-  for (const pkg of manifest.uiSdk.packages) {
-    if (deps[pkg] !== manifest.uiSdk.version) {
-      const now = deps[pkg] ? `"${deps[pkg]}"` : "missing";
-      issues.push({ severity: "fail", message: `${pkg} is ${now}; pin it to exactly ${manifest.uiSdk.version}.` });
+  for (const [name, version] of uiSdkPins) {
+    if (deps[name] !== version) {
+      const now = deps[name] ? `"${deps[name]}"` : "missing";
+      issues.push({ severity: "fail", message: `${name} is ${now}; pin it to exactly ${version}.` });
     }
   }
   return { issues, summary: `${issues.length} dependency problem(s)`, pass: `@zsuite/ui ${zsuite}` };
@@ -265,7 +270,7 @@ function checkRootAttributes(ctx: Context): Outcome {
   const file = ctx.where("index.html");
   const html = ctx.page.html;
   const density = html["data-density"];
-  const densities = manifest.rootAttributes["data-density"].values;
+  const densities = manifest.rootAttributes["data-density"];
   if (density === undefined) {
     issues.push({ severity: "fail", file, message: `<html> has no data-density (${densities.join(" | ")}).` });
   } else if (!densities.includes(density)) {
@@ -274,7 +279,7 @@ function checkRootAttributes(ctx: Context): Outcome {
     issues.push({ severity: "warn", file, message: `${ctx.app} is a ${ctx.spec.density} app; <html> has data-density="${density}".` });
   }
   const scheme = html["data-color-scheme"];
-  const schemes = manifest.rootAttributes["data-color-scheme"].values;
+  const schemes = manifest.rootAttributes["data-color-scheme"];
   if (scheme !== undefined && !schemes.includes(scheme)) {
     issues.push({ severity: "fail", file, message: `data-color-scheme="${scheme}" is not one of ${schemes.join(", ")}.` });
   }
@@ -371,7 +376,7 @@ function checkPattern(ctx: Context, pattern: Pattern): Outcome {
 /** The pinned tag against the repository's tags. */
 function checkRemote(ctx: Context): Outcome {
   const issues: Issue[] = [];
-  const url = process.env.ZSUITE_UI_REMOTE ?? manifest.repository;
+  const url = process.env.ZSUITE_UI_REMOTE ?? repo;
   const pinned = pinnedTag(ctx.deps["@zsuite/ui"]);
   let listed: string | null = null;
   try {
@@ -416,7 +421,7 @@ export function audit(appDir: string, options: { app?: string; remote?: boolean 
     app: ctx.app,
     appDir,
     webDir: relative(appDir, ctx.webDir) || ".",
-    rules: manifest.version,
+    rules: pkg.version,
     coverage: Math.round((100 * score) / checks.length),
     checks,
     findings: outcomes.flatMap(([check, { issues }]) => issues.map((issue) => ({ check, ...issue }))),
