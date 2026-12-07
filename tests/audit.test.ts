@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AuditResult, audit } from "../bin/zsuite-ui.ts";
 import manifest from "../manifest.json";
@@ -11,10 +11,17 @@ const statuses = (result: AuditResult) => Object.fromEntries(result.checks.map((
 const where = (result: AuditResult, check: string) =>
   result.findings.filter((f) => f.check === check).map((f) => `${f.file}:${f.line} ${f.match}`);
 
-function cli(...args: string[]) {
-  const run = Bun.spawnSync([process.execPath, join(repoRoot, "bin/zsuite-ui.ts"), ...args], { stderr: "pipe" });
-  return { code: run.exitCode, out: run.stdout.toString() };
+function cli(args: string[], options: { cwd?: string; env?: Record<string, string> } = {}) {
+  const run = Bun.spawnSync([process.execPath, join(repoRoot, "bin/zsuite-ui.ts"), ...args], {
+    stderr: "pipe",
+    cwd: options.cwd,
+    env: { ...process.env, ...options.env },
+  });
+  return { code: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() };
 }
+
+const git = (dir: string, ...args: string[]) =>
+  Bun.spawnSync(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-C", dir, ...args]);
 
 describe("manifest", () => {
   test("matches the package version and its @ui-sdk pins", () => {
@@ -91,7 +98,7 @@ describe("audit of an app that applies the theme", () => {
   });
 
   test("exits 0 and prints JSON for machines", () => {
-    const { code, out } = cli("audit", dir, "--json");
+    const { code, out } = cli(["audit", dir, "--json"]);
     expect(code).toBe(0);
     expect(JSON.parse(out).coverage).toBe(100);
   });
@@ -105,17 +112,15 @@ describe("audit of an app that applies the theme", () => {
     const remote = join(repoRoot, "tests/.tmp/remote");
     rmSync(remote, { recursive: true, force: true });
     mkdirSync(remote, { recursive: true });
-    const git = (...args: string[]) =>
-      Bun.spawnSync(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-C", remote, ...args]);
-    git("init", "-q");
-    git("commit", "-q", "--allow-empty", "-m", "release");
-    git("tag", "v0.1.0");
-    git("tag", "v0.2.0");
+    git(remote, "init", "-q");
+    git(remote, "commit", "-q", "--allow-empty", "-m", "release");
+    git(remote, "tag", "v0.1.0");
+    git(remote, "tag", "v0.2.0");
     process.env.ZSUITE_UI_REMOTE = remote;
     try {
       const behind = audit(dir, { remote: true }).checks.find((c) => c.id === "remote-version");
       expect(behind).toMatchObject({ status: "warn", summary: "v0.1.0 is pinned; v0.2.0 is available." });
-      git("tag", "-d", "v0.2.0");
+      git(remote, "tag", "-d", "v0.2.0");
       expect(audit(dir, { remote: true }).checks.at(-1)).toMatchObject({ id: "remote-version", status: "pass" });
       process.env.ZSUITE_UI_REMOTE = join(remote, "missing");
       expect(audit(dir, { remote: true }).checks.at(-1)?.status).toBe("warn");
@@ -182,6 +187,51 @@ describe("what the patterns skip", () => {
 
   test("block comments, while still checking lines that start with *", () => {
     expect(where(result, "hardcoded-color-css")).toEqual([]);
+  });
+});
+
+describe("the command line", () => {
+  let dir = "";
+  beforeAll(() => {
+    dir = stageFixture("applied-app", { icons: ZBAY_ICONS });
+  });
+
+  test("--help prints usage and exits 0", () => {
+    for (const args of [["--help"], ["audit", "--help"], ["-h"]]) {
+      const { code, out } = cli(args);
+      expect(code).toBe(0);
+      expect(out).toContain("Usage: zsuite-ui audit");
+    }
+  });
+
+  test("exits 2 for --app with no value, an unknown option or a stray argument", () => {
+    expect(cli(["audit", dir, "--app"]).code).toBe(2);
+    expect(cli(["audit", dir, "--app", "--json"]).code).toBe(2);
+    expect(cli(["audit", dir, "--bogus"]).code).toBe(2);
+    expect(cli(["audit", dir, "extra"]).code).toBe(2);
+    expect(cli(["lint", dir]).code).toBe(2);
+  });
+
+  test("--remote passes the URL after --, so it cannot become a git option", () => {
+    const repo = join(repoRoot, "tests/.tmp/cwd-repo");
+    const marker = join(repoRoot, "tests/.tmp/marker");
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(marker, { force: true });
+    mkdirSync(repo, { recursive: true });
+    git(repo, "init", "-q");
+    git(repo, "remote", "add", "origin", join(repoRoot, "tests/.tmp/no-such-remote"));
+    const { out } = cli(["audit", dir, "--remote", "--json"], {
+      cwd: repo,
+      env: { ZSUITE_UI_REMOTE: `--upload-pack=touch ${marker}` },
+    });
+    expect(existsSync(marker)).toBe(false);
+    expect(JSON.parse(out).checks.at(-1)).toMatchObject({ id: "remote-version", status: "warn" });
+  });
+
+  test("--remote warns instead of crashing when git is missing", () => {
+    const { code, out } = cli(["audit", dir, "--remote", "--json"], { env: { PATH: join(repoRoot, "tests/.tmp/empty-path") } });
+    expect(code).toBe(0);
+    expect(JSON.parse(out).checks.at(-1)).toMatchObject({ id: "remote-version", status: "warn" });
   });
 });
 
@@ -253,7 +303,7 @@ describe("audit of a legacy app (shadcn on base-ui, plus an @theme palette)", ()
   });
 
   test("exits 1 and prints the table, coverage and findings", () => {
-    const { code, out } = cli("audit", dir);
+    const { code, out } = cli(["audit", dir]);
     expect(code).toBe(1);
     expect(out).toContain("  dependency                  FAIL");
     expect(out).toContain("Coverage 17% (0 pass, 5 warn, 10 fail)");
@@ -261,6 +311,6 @@ describe("audit of a legacy app (shadcn on base-ui, plus an @theme palette)", ()
   });
 
   test("rejects an unknown app", () => {
-    expect(cli("audit", dir, "--app", "nope").code).toBe(2);
+    expect(cli(["audit", dir, "--app", "nope"]).code).toBe(2);
   });
 });

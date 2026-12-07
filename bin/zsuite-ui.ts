@@ -2,6 +2,7 @@
 // zsuite-ui audit: checks whether an app applies the zsuite theme, from manifest.json's rules.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
+import { parseArgs } from "node:util";
 import manifest from "../manifest.json";
 
 type Severity = "warn" | "fail";
@@ -359,14 +360,22 @@ function checkRemote(ctx: Context): Outcome {
   const issues: Issue[] = [];
   const url = process.env.ZSUITE_UI_REMOTE ?? manifest.repository;
   const pinned = pinnedTag(ctx.deps["@zsuite/ui"]);
-  const run = Bun.spawnSync(["git", "ls-remote", "--tags", "--refs", url], { stderr: "pipe" });
-  const tags = run.success
-    ? [...run.stdout.toString().matchAll(/refs\/tags\/(v\d+\.\d+\.\d+[\w.-]*)/g)]
-        .map((m) => m[1] ?? "")
-        .sort((a, b) => Bun.semver.order(a.slice(1), b.slice(1)))
-    : [];
+  let listed: string | null = null;
+  try {
+    const run = Bun.spawnSync(["git", "ls-remote", "--tags", "--refs", "--", url], {
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      timeout: 10_000,
+      stderr: "pipe",
+    });
+    if (run.success) listed = run.stdout.toString();
+  } catch {
+    // git is not installed: reported below like an unreachable remote.
+  }
+  const tags = [...(listed ?? "").matchAll(/refs\/tags\/(v\d+\.\d+\.\d+[\w.-]*)/g)]
+    .map((m) => m[1] ?? "")
+    .sort((a, b) => Bun.semver.order(a.slice(1), b.slice(1)));
   const latest = tags.at(-1);
-  if (!run.success) issues.push({ severity: "warn", message: `Could not list tags at ${url}.` });
+  if (listed === null) issues.push({ severity: "warn", message: `Could not list tags at ${url} (no git, no network or a 10s timeout).` });
   else if (!latest) issues.push({ severity: "warn", message: `${url} has no version tags yet.` });
   else if (!pinned) issues.push({ severity: "warn", message: `@zsuite/ui is not pinned to a tag; the latest is ${latest}.` });
   else if (!tags.includes(pinned)) issues.push({ severity: "fail", message: `${pinned} is not a tag of ${url}.` });
@@ -430,39 +439,46 @@ const USAGE = `Usage: zsuite-ui audit [appDir] [--app znab|zbay|subplanz] [--jso
 Checks that an app applies the zsuite theme. Exits 1 when any check fails.`;
 
 function main(argv: string[]): number {
-  const [command, ...rest] = argv;
-  if (command !== "audit") {
+  const parse = (args: string[]) =>
+    parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        app: { type: "string" },
+        json: { type: "boolean" },
+        remote: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+    });
+  let parsed: ReturnType<typeof parse>;
+  try {
+    parsed = parse(argv);
+  } catch (error) {
+    console.error(`${(error as Error).message}\n\n${USAGE}`);
+    return 2;
+  }
+  const { values, positionals } = parsed;
+  if (values.help) {
     console.log(USAGE);
-    return command === "--help" || command === "-h" ? 0 : 2;
+    return 0;
   }
-  let appDir = ".";
-  let app: string | undefined;
-  let json = false;
-  let remote = false;
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i];
-    if (arg === "--json") json = true;
-    else if (arg === "--remote") remote = true;
-    else if (arg === "--app") app = rest[++i];
-    else if (arg?.startsWith("--app=")) app = arg.slice(6);
-    else if (arg && !arg.startsWith("-")) appDir = arg;
-    else {
-      console.error(`Unknown option ${arg}\n\n${USAGE}`);
-      return 2;
-    }
+  const [command, appDir = ".", ...extra] = positionals;
+  if (command !== "audit" || extra.length > 0) {
+    console.error(USAGE);
+    return 2;
   }
-  if (app && !(app in manifest.apps)) {
+  if (values.app !== undefined && !(values.app in manifest.apps)) {
     console.error(`--app must be one of ${Object.keys(manifest.apps).join(", ")}.`);
     return 2;
   }
   let result: AuditResult;
   try {
-    result = audit(resolve(appDir), { app, remote });
+    result = audit(resolve(appDir), { app: values.app, remote: values.remote });
   } catch (error) {
     console.error((error as Error).message);
     return 2;
   }
-  console.log(json ? JSON.stringify(result, null, 2) : formatText(result));
+  console.log(values.json ? JSON.stringify(result, null, 2) : formatText(result));
   return result.checks.some((c) => c.status === "fail") ? 1 : 0;
 }
 
