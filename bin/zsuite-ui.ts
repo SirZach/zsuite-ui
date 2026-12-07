@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
 // zsuite-ui audit: checks whether an app applies the zsuite theme, from manifest.json's rules.
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, join, relative, resolve, sep } from "node:path";
 import manifest from "../manifest.json";
 
 type Severity = "warn" | "fail";
@@ -53,7 +52,14 @@ interface Context {
   read(file: string): string;
   /** A webDir file as reported: relative to appDir. */
   where(file: string): string;
+  /** index.html's <html> attributes, <link>s and <meta>s. */
+  page: Page;
+  /** The real path of a file inside the app dir, or null for anything else. */
+  inside(path: string): string | null;
 }
+
+type Attributes = Record<string, string>;
+type Page = { html: Attributes; links: Attributes[]; metas: Attributes[] };
 
 const packageRoot = join(import.meta.dir, "..");
 const RANK: Record<Status, number> = { pass: 0, warn: 1, fail: 2 };
@@ -114,19 +120,22 @@ function walk(dir: string, root: string, out: string[] = []): string[] {
   return out;
 }
 
-function htmlAttributes(html: string, tag: string): Record<string, string>[] {
-  const found: Record<string, string>[] = [];
-  for (const [, attrs] of html.matchAll(new RegExp(`<${tag}\\b([^>]*)>`, "gi"))) {
-    const record: Record<string, string> = {};
-    for (const [, name, value] of (attrs ?? "").matchAll(/([\w:-]+)(?:\s*=\s*"([^"]*)")?/g)) {
-      record[(name ?? "").toLowerCase()] = value ?? "";
-    }
-    found.push(record);
-  }
-  return found;
+function parsePage(html: string): Page {
+  const page: Page = { html: {}, links: [], metas: [] };
+  const attributes = (el: HTMLRewriterTypes.Element) =>
+    Object.fromEntries([...el.attributes].map(([name, value]) => [name.toLowerCase(), value]));
+  new HTMLRewriter()
+    .on("html", {
+      element(el) {
+        page.html = attributes(el);
+      },
+    })
+    .on("link", { element: (el) => void page.links.push(attributes(el)) })
+    .on("meta", { element: (el) => void page.metas.push(attributes(el)) })
+    .transform(html);
+  return page;
 }
 
-const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const pinnedTag = (spec: string | undefined) => spec?.match(/#(v\d+\.\d+\.\d+[\w.-]*)$/)?.[1] ?? null;
 
 function context(appDir: string, app: string | undefined): Context {
@@ -135,6 +144,7 @@ function context(appDir: string, app: string | undefined): Context {
   const { deps, names } = packages([appDir, webDir]);
   const id = app ?? inferApp([...names, basename(appDir), basename(webDir)]);
   const cache = new Map<string, string>();
+  const root = realpathSync(appDir);
   return {
     appDir,
     webDir,
@@ -152,6 +162,15 @@ function context(appDir: string, app: string | undefined): Context {
       return text;
     },
     where: (file) => relative(appDir, join(webDir, file)) || ".",
+    page: parsePage(readFileSync(join(webDir, "index.html"), "utf8")),
+    inside(path) {
+      try {
+        const real = realpathSync(path);
+        return (real === root || real.startsWith(root + sep)) && statSync(real).isFile() ? real : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -230,7 +249,7 @@ function checkCssImports(ctx: Context): Outcome {
 function checkRootAttributes(ctx: Context): Outcome {
   const issues: Issue[] = [];
   const file = ctx.where("index.html");
-  const html = htmlAttributes(ctx.read("index.html"), "html")[0] ?? {};
+  const html = ctx.page.html;
   const density = html["data-density"];
   const densities = manifest.rootAttributes["data-density"].values;
   if (density === undefined) {
@@ -252,31 +271,34 @@ function checkRootAttributes(ctx: Context): Outcome {
   return { issues, summary: `${issues.length} root attribute problem(s)`, pass: `data-density="${density}"` };
 }
 
-/** The Cut icons by hash, and theme-color from the canvas. */
+/** The Cut icons, byte for byte, and theme-color from the canvas. */
 function checkFavicon(ctx: Context): Outcome {
   const issues: Issue[] = [];
   const file = ctx.where("index.html");
-  const html = ctx.read("index.html");
-  const links = htmlAttributes(html, "link");
-  const resolveHref = (href: string) =>
-    [join(ctx.webDir, "public", href.replace(/^\//, "")), join(ctx.webDir, href.replace(/^\//, ""))].find((p) => existsSync(p));
-  const compare = (rel: string, icon: string, severity: Severity) => {
-    const link = links.find((l) => l.rel?.split(/\s+/).includes(rel));
-    const path = link?.href ? resolveHref(link.href) : undefined;
-    const source = `@zsuite/ui/icons/${icon}`;
-    if (!link?.href) issues.push({ severity, file, message: `No <link rel="${rel}">; link ${source}, copied to public/.` });
-    else if (!path) issues.push({ severity, file, message: `${link.href} does not exist; copy ${source} to public/.` });
-    else if (sha256(path) !== sha256(join(packageRoot, "assets/icons", icon))) {
-      issues.push({ severity, file, message: `${link.href} is not the Cut icon; copy ${source} over it.` });
-    }
+  const resolveHref = (href: string) => {
+    const path = href.replace(/[?#].*$/, "").replace(/^\//, "");
+    return ctx.inside(join(ctx.webDir, "public", path)) ?? ctx.inside(join(ctx.webDir, path));
   };
-  if (!ctx.spec?.icons) {
+  const isIcon = (path: string, icon: string) => readFileSync(path).equals(readFileSync(join(packageRoot, "assets/icons", icon)));
+  /** Passes when any <link rel> is one of the icons. */
+  const compare = (rel: string, icons: string[], severity: Severity) => {
+    const source = `@zsuite/ui/icons/${icons[0]}`;
+    const links = ctx.page.links.filter((l) => l.href && (l.rel ?? "").toLowerCase().split(/\s+/).includes(rel));
+    const paths = links.map((l) => resolveHref(l.href ?? ""));
+    if (paths.some((path) => path && icons.some((icon) => isIcon(path, icon)))) return;
+    const hrefs = links.map((l) => l.href).join(", ");
+    if (links.length === 0) issues.push({ severity, file, message: `No <link rel="${rel}">; link ${source}, copied to public/.` });
+    else if (!paths.some(Boolean)) issues.push({ severity, file, message: `${hrefs} not found in the app; copy ${source} to public/.` });
+    else issues.push({ severity, file, message: `${hrefs} is not the Cut icon; copy ${source} over it.` });
+  };
+  const icons = ctx.spec?.icons;
+  if (!icons) {
     issues.push({ severity: "warn", file, message: `No Cut favicon for ${ctx.app ?? "an unknown app"} yet; pass --app if this is znab or zbay.` });
   } else {
-    compare("icon", ctx.spec.icons.favicon, "fail");
-    compare("apple-touch-icon", ctx.spec.icons.appleTouch, "warn");
+    compare("icon", [icons.favicon, icons.favicon32], "fail");
+    compare("apple-touch-icon", [icons.appleTouch], "warn");
   }
-  const themeColors = htmlAttributes(html, "meta").filter((m) => m.name === "theme-color");
+  const themeColors = ctx.page.metas.filter((m) => m.name === "theme-color");
   const allowed = Object.values(manifest.themeColor);
   if (themeColors.length === 0) {
     issues.push({ severity: "warn", file, message: `No <meta name="theme-color">; use ${allowed.join(" (light) and ")} (dark).` });
@@ -286,8 +308,7 @@ function checkFavicon(ctx: Context): Outcome {
       issues.push({ severity: "fail", file, message: `theme-color ${meta.content} is not the zsuite canvas (${allowed.join(", ")}).` });
     }
   }
-  const pass = ctx.spec?.icons ? `${ctx.spec.icons.favicon} and theme-color` : "ok";
-  return { issues, summary: `${issues.length} icon problem(s)`, pass };
+  return { issues, summary: `${issues.length} icon problem(s)`, pass: icons ? `${icons.favicon} and theme-color` : "ok" };
 }
 
 /** The selectors of the CSS blocks open at `offset`, outermost first. */

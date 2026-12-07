@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AuditResult, audit } from "../bin/zsuite-ui.ts";
 import manifest from "../manifest.json";
@@ -122,6 +122,34 @@ describe("audit of an app that applies the theme", () => {
     } finally {
       delete process.env.ZSUITE_UI_REMOTE;
     }
+  });
+});
+
+describe("favicon", () => {
+  const HEAD = `<meta name="theme-color" content="#eef1f5" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
+  const withLinks = (links: string, icons: Record<string, string> = ZBAY_ICONS) => {
+    const dir = stageFixture("applied-app", { icons });
+    const html = readFileSync(join(dir, "index.html"), "utf8").replace(/<link rel="icon"[^>]*>/, links);
+    writeFileSync(join(dir, "index.html"), html.replace(/<meta name="theme-color"[\s\S]*?<title>/, `${HEAD}\n    <title>`));
+    return audit(dir).checks.find((c) => c.id === "favicon")?.status;
+  };
+
+  test("passes when any icon link is a Cut icon, ignoring ?query and #hash", () => {
+    expect(withLinks('<link rel="icon" href="/favicon.ico" /><link rel="icon" href="/favicon.svg?v=2#x" />')).toBe("pass");
+  });
+
+  test("accepts the 32px PNG and rel=\"shortcut icon\"", () => {
+    const icons = { "zbay-32.png": "favicon-32.png", "zbay-180.png": "apple-touch-icon.png" };
+    expect(withLinks('<link rel="shortcut icon" href="favicon-32.png" />', icons)).toBe("pass");
+  });
+
+  test("fails when no icon link is a Cut icon", () => {
+    expect(withLinks('<link rel="icon" href="/favicon.ico" />')).toBe("fail");
+  });
+
+  test("never reads outside the app dir", () => {
+    expect(withLinks('<link rel="icon" href="/../../../../assets/icons/zbay.svg" />', {})).toBe("fail");
   });
 });
 
