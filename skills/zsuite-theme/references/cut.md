@@ -74,10 +74,27 @@ values below are from v0.1.0 and are given for orientation only.
 - Nav links take `data-slot="zs-nav-item"`, plus `aria-current="page"` on the current one.
 - Native tables take `data-slot="zs-table"`.
 
-## CSS layers
+## CSS wiring
 
-The app stylesheet imports, in order: `@ui-sdk/core/layer.css`, `tailwindcss`,
-`@ui-sdk/core/web.css` layer(components), `@zsuite/ui/theme.css`, `@zsuite/ui/tailwind.css`. The
-layers run from lowest to highest priority: `ui-sdk`, Tailwind `theme` and `base`,
-`components.ui-sdk`, `components` (zsuite), `utilities`. So zsuite beats web.css, and Tailwind
-utilities beat zsuite.
+The import order and the layers it sets up are in the package README (`node_modules/@zsuite/ui/README.md`,
+section CSS). Follow it exactly: zsuite must beat @ui-sdk's web.css, and Tailwind utilities must beat
+zsuite.
+
+## Review checklist
+
+Read the main screens (znab: budget grid, register, reports; zbay: dashboard, draft editor, phone
+upload) and the components they use, citing `file:line`:
+
+- Hatching only on money that is not real yet (pending, unfunded, overspent), never as decoration or
+  emphasis.
+- Warning is never orange and always carries an icon or a word.
+- Orange only on the one solid action per view, checked controls, the bevel on the current item and
+  focus.
+- Cuts on buttons, cards, badges, tabs and dialogs; none on fields, table cells, grid rows or the
+  shell frame.
+- Uppercase comes from CSS, never typed into source; product names are lowercase in source.
+- Money uses tabular figures (`Money` or `tabular-nums`), right aligned.
+- `data-density` fits the app, and a dense region in a comfortable app switches the attribute
+  locally instead of hand-tuning spacing.
+- Focus stays visible and follows the cut: no `outline-none` without a replacement, and no custom
+  ring on an element the cut clips.

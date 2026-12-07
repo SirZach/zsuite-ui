@@ -42,8 +42,8 @@ Without Tailwind, leave out the `tailwindcss` and `tailwind.css` lines.
 - `data-color-scheme`: `system`, `light` or `dark`, written by `createColorScheme` from
   `@ui-sdk/core`. Tailwind's `dark:` variant follows it.
 - Icons: copy `node_modules/@zsuite/ui/assets/icons/<app>.svg` to `public/favicon.svg` and
-  `<app>-180.png` to `public/apple-touch-icon.png`. PWA sizes 192 and 512 (and
-  `znab-maskable-512.png`) are there too; `manifest.json` lists them per app.
+  `<app>-180.png` to `public/apple-touch-icon.png`. The 32px PNG fallback, PWA sizes and
+  `<app>-touch.svg` source are there too; `manifest.json` lists them per app.
 
 ## React
 
@@ -66,33 +66,27 @@ Everything else comes from `@ui-sdk/react`, styled by the theme. Router links ca
 
 ## The Cut
 
-- Corners are cut at 45 degrees (top left, bottom right), never rounded. Fields, table cells and
-  the shell frame stay square. Cut anything else with `data-cut="sm | md | lg"`.
-- One accent, orange `#f97316`: one solid button per view, checked controls, the bevel on the
-  current item, focus rings. Orange fills carry dark text.
-- Hatching means money that is not real yet, nothing else: `data-hatch="pending | unfunded | overspent"`
-  or `<Money state>`.
-- Barlow Condensed uppercase for display text, Barlow for running text, tabular figures. Write
-  names and labels in lowercase or sentence case; CSS uppercases them.
-- Status colors always come with a word. Charts use `zs-chart-1` to `zs-chart-5` in order; light
-  slots 1, 3 and 5 are under 3:1, so label series directly.
-- Colors come from the theme only: `bg-surface`, `text-muted-foreground`, `var(--zs-*)`. No
-  Tailwind palette, arbitrary colors or `rounded-*`.
+Corners cut at 45 degrees, one orange accent, hatching only for money that is not real yet, Barlow
+type, two densities. The rules and the review checklist are in
+[skills/zsuite-theme/references/cut.md](skills/zsuite-theme/references/cut.md). Cut any element with
+`data-cut="sm | md | lg"` and hatch money with `data-hatch="pending | unfunded | overspent"` or
+`<Money state>`.
 
 ## Audit
 
 ```sh
-bunx zsuite-ui audit [appDir] [--app znab|zbay|subplanz] [--json] [--remote]
+bun node_modules/@zsuite/ui/bin/zsuite-ui.ts audit [appDir] [--app znab|zbay|subplanz] [--json] [--remote]
 ```
 
-Before the package is installed, run `bun path/to/zsuite-ui/bin/zsuite-ui.ts audit <appDir>`.
-Checks: `dependency`, `css-imports`, `root-attributes`, `favicon`, one per forbidden pattern in
-`manifest.json`, and `remote-version` with `--remote`. It prints a pass, warn and fail table, a
-coverage score and findings with file and line, and exits 1 when any check fails.
+Run the file directly (from a clone before installing), not through `bunx`, which could fetch an
+unrelated npm package. Checks: `dependency`, `css-imports`, `root-attributes`, `favicon`, one per
+forbidden pattern in `manifest.json`, and `remote-version` with `--remote`. It prints a pass, warn
+and fail table, a coverage score and findings with file and line, and exits 1 when any check fails.
+`--help` covers web app discovery, the JSON shape and exit codes.
 
 ## Claude Code skill
 
-`skills/zsuite-theme` knows the Cut and can apply, audit and update the theme in an app:
+`skills/zsuite-theme` applies, audits and updates the theme in an app:
 `/zsuite-theme [status|apply|audit|update] [app-dir]`. This repo is also a plugin marketplace.
 
 ```sh
@@ -107,7 +101,7 @@ ln -s "$PWD/skills/zsuite-theme" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/zsu
 
 Releases are git tags (`v0.1.0`). Apps pin a tag in the dependency and move by changing it;
 `audit --remote` reports a newer tag. To release, bump `version` in `package.json` and
-`manifest.json`, then tag. `@ui-sdk` versions are pinned exactly and change only in a release.
+`.claude-plugin/plugin.json`, then tag. `@ui-sdk` versions are pinned exactly and change only in a release.
 
 ## Development
 

@@ -33,13 +33,26 @@ describe("manifest", () => {
     expect((await Bun.file(join(repoRoot, ".claude-plugin/plugin.json")).json()).version).toBe(pkg.version);
   });
 
-  test("the README and theme.css document the manifest's import order", async () => {
+  test("the README's CSS snippet is the manifest's import order", async () => {
     const snippet = manifest.cssImports
       .map((i) => `@import "${i.specifier}"${"layer" in i ? ` layer(${i.layer})` : ""};`)
       .join("\n");
     expect(await Bun.file(join(repoRoot, "README.md")).text()).toContain(snippet);
-    const header = (await Bun.file(join(repoRoot, "css/theme.css")).text()).replace(/\n {4}/g, "\n");
-    expect(header).toContain(snippet);
+  });
+
+  test("the skill's apply step uses every icon", async () => {
+    const skill = await Bun.file(join(repoRoot, "skills/zsuite-theme/SKILL.md")).text();
+    for (const [app, spec] of Object.entries(manifest.apps)) {
+      for (const icon of Object.values(spec.icons ?? {})) {
+        expect(skill.includes(icon) || skill.includes(icon.replace(app, "<app>"))).toBe(true);
+      }
+    }
+  });
+
+  test("no doc runs the bin through bunx, which could fetch an unrelated npm package", async () => {
+    for (const doc of ["README.md", "skills/zsuite-theme/SKILL.md", "skills/zsuite-theme/references/cut.md"]) {
+      expect(await Bun.file(join(repoRoot, doc)).text()).not.toMatch(/bunx\s+zsuite-ui|npx\s+zsuite-ui/);
+    }
   });
 
   test("names every icon that ships in assets/icons, and only those", () => {

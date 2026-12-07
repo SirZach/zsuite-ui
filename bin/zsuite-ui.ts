@@ -454,7 +454,18 @@ function formatText(result: AuditResult): string {
 
 const USAGE = `Usage: zsuite-ui audit [appDir] [--app znab|zbay|subplanz] [--json] [--remote]
 
-Checks that an app applies the zsuite theme. Exits 1 when any check fails.`;
+Checks that an app applies the zsuite theme.
+
+  appDir    The web app (index.html and package.json), or a monorepo whose apps/web, else first
+            apps/* or packages/* with both, is the web app. Default: the current directory.
+  --app     The app when package and directory names do not say.
+  --json    { app, appDir, webDir, rules, coverage,
+              checks: [{ id, status: pass|warn|fail, summary, fix? }],
+              findings: [{ check, severity: warn|fail, message, file?, line?, match? }] }
+            file is relative to appDir; coverage counts a pass as 1 and a warn as 0.5.
+  --remote  Compare the pinned tag with the repository's latest tag.
+
+Exit codes: 0 no check failed, 1 a check failed, 2 a usage error or no web app.`;
 
 function main(argv: string[]): number {
   const parse = (args: string[]) =>
