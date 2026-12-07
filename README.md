@@ -90,6 +90,19 @@ Checks: `dependency`, `css-imports`, `root-attributes`, `favicon`, one per forbi
 `manifest.json`, and `remote-version` with `--remote`. It prints a pass, warn and fail table, a
 coverage score and findings with file and line, and exits 1 when any check fails.
 
+## Claude Code skill
+
+`skills/zsuite-theme` knows the Cut and can apply, audit and update the theme in an app:
+`/zsuite-theme [status|apply|audit|update] [app-dir]`. This repo is also a plugin marketplace.
+
+```sh
+# Install on any machine (invoked as /zsuite-theme or /zsuite:zsuite-theme)
+claude plugin install zsuite --marketplace SirZach/zsuite-ui
+
+# Or link a local clone as a personal skill
+ln -s "$PWD/skills/zsuite-theme" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/zsuite-theme"
+```
+
 ## Versioning
 
 Releases are git tags (`v0.1.0`). Apps pin a tag in the dependency and move by changing it;
