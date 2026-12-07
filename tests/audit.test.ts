@@ -1,0 +1,182 @@
+import { beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { type AuditResult, audit } from "../bin/zsuite-ui.ts";
+import manifest from "../manifest.json";
+import pkg from "../package.json";
+import { repoRoot, stageFixture } from "./stage.ts";
+
+const ZBAY_ICONS = { "zbay.svg": "favicon.svg", "zbay-180.png": "apple-touch-icon.png" };
+const statuses = (result: AuditResult) => Object.fromEntries(result.checks.map((c) => [c.id, c.status]));
+const where = (result: AuditResult, check: string) =>
+  result.findings.filter((f) => f.check === check).map((f) => `${f.file}:${f.line} ${f.match}`);
+
+function cli(...args: string[]) {
+  const run = Bun.spawnSync([process.execPath, join(repoRoot, "bin/zsuite-ui.ts"), ...args], { stderr: "pipe" });
+  return { code: run.exitCode, out: run.stdout.toString() };
+}
+
+describe("manifest", () => {
+  test("matches the package version and its @ui-sdk pins", () => {
+    expect(manifest.version).toBe(pkg.version);
+    expect(manifest.install).toBe(`github:SirZach/zsuite-ui#v${pkg.version}`);
+    for (const name of manifest.uiSdk.packages) {
+      expect(pkg.peerDependencies[name as keyof typeof pkg.peerDependencies]).toBe(manifest.uiSdk.version);
+    }
+  });
+
+  test("names icons that ship in assets/icons", async () => {
+    for (const app of Object.values(manifest.apps)) {
+      for (const icon of Object.values(app.icons ?? {})) {
+        expect(await Bun.file(join(repoRoot, "assets/icons", icon)).exists()).toBe(true);
+      }
+    }
+  });
+
+  const SAMPLES: Record<string, { bad: string[]; good: string[] }> = {
+    "hardcoded-color-css": { bad: ["color: #0654ba;", "background: rgb(0 0 0);"], good: ["color: var(--zs-accent-text);"] },
+    "tailwind-palette-class": {
+      bad: ['className="bg-slate-900"', 'className="hover:text-white"', 'className="border-red-500/50"'],
+      good: ['className="bg-surface text-muted-foreground border-border"'],
+    },
+    "tailwind-arbitrary-color": { bad: ['className="bg-[#0654ba]"'], good: ['className="w-[42px] bg-(--zs-canvas)"'] },
+    "rounded-class": { bad: ['className="rounded"', 'className="md:rounded-lg"'], good: ['className="rounded-none"'] },
+    "legacy-theme-colors": { bad: ["  --color-accent: #0654ba;"], good: ["  --color-brand: var(--zs-accent-text);"] },
+    "outline-none-without-focus": {
+      bad: ['className="outline-none"', "  outline: none;"],
+      good: ['className="outline-none focus-visible:ring-2"'],
+    },
+    "font-family-override": { bad: ["  font-family: Inter;", "style={{ fontFamily: 'x' }}"], good: ["  font-family: var(--zs-font-sans);"] },
+  };
+
+  test.each(manifest.forbiddenPatterns.map((p) => [p.id, p] as const))("%s compiles and matches its samples", (id, pattern) => {
+    const regex = new RegExp(pattern.regex);
+    expect(["warn", "fail"]).toContain(pattern.severity);
+    expect(pattern.message.length).toBeGreaterThan(0);
+    expect(pattern.fix.length).toBeGreaterThan(0);
+    for (const line of SAMPLES[id]?.bad ?? []) expect(regex.test(line)).toBe(true);
+    for (const line of SAMPLES[id]?.good ?? []) expect(regex.test(line)).toBe(false);
+  });
+});
+
+describe("audit of an app that applies the theme", () => {
+  let dir = "";
+  beforeAll(() => {
+    dir = stageFixture("applied-app", { icons: ZBAY_ICONS });
+  });
+
+  test("passes every check with full coverage", () => {
+    const result = audit(dir);
+    expect(result.app).toBe("zbay");
+    expect(result.checks.filter((c) => c.status !== "pass")).toEqual([]);
+    expect(result.coverage).toBe(100);
+  });
+
+  test("exits 0 and prints JSON for machines", () => {
+    const { code, out } = cli("audit", dir, "--json");
+    expect(code).toBe(0);
+    expect(JSON.parse(out).coverage).toBe(100);
+  });
+
+  test("fails the favicon check when the icon is not the Cut one", () => {
+    const bare = stageFixture("applied-app");
+    expect(statuses(audit(bare)).favicon).toBe("fail");
+  });
+
+  test("compares the pinned tag with the remote's tags", () => {
+    const remote = join(repoRoot, "tests/.tmp/remote");
+    rmSync(remote, { recursive: true, force: true });
+    mkdirSync(remote, { recursive: true });
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-C", remote, ...args]);
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "release");
+    git("tag", "v0.1.0");
+    git("tag", "v0.2.0");
+    process.env.ZSUITE_UI_REMOTE = remote;
+    try {
+      const behind = audit(dir, { remote: true }).checks.find((c) => c.id === "remote-version");
+      expect(behind).toMatchObject({ status: "warn", summary: "v0.1.0 is pinned; v0.2.0 is available." });
+      git("tag", "-d", "v0.2.0");
+      expect(audit(dir, { remote: true }).checks.at(-1)).toMatchObject({ id: "remote-version", status: "pass" });
+      process.env.ZSUITE_UI_REMOTE = join(remote, "missing");
+      expect(audit(dir, { remote: true }).checks.at(-1)?.status).toBe("warn");
+    } finally {
+      delete process.env.ZSUITE_UI_REMOTE;
+    }
+  });
+});
+
+describe("audit of a legacy app (shadcn on base-ui, plus an @theme palette)", () => {
+  let dir = "";
+  let result: AuditResult;
+  beforeAll(() => {
+    dir = stageFixture("legacy-app");
+    result = audit(dir);
+  });
+
+  test("finds the web app in the monorepo and infers znab", () => {
+    expect(result.webDir).toBe("apps/web");
+    expect(result.app).toBe("znab");
+  });
+
+  test("fails the theme checks and warns on the softer patterns", () => {
+    expect(statuses(result)).toEqual({
+      dependency: "fail",
+      "css-imports": "fail",
+      "root-attributes": "fail",
+      favicon: "fail",
+      "hardcoded-color-css": "fail",
+      "hardcoded-color-ts": "warn",
+      "tailwind-palette-class": "fail",
+      "tailwind-arbitrary-color": "fail",
+      "rounded-class": "warn",
+      "font-family-override": "warn",
+      "legacy-shadcn-tokens": "fail",
+      "legacy-theme-colors": "fail",
+      "legacy-dark-class": "warn",
+      "outline-none-without-focus": "fail",
+      "legacy-ui-import": "warn",
+    });
+    expect(result.coverage).toBe(17);
+  });
+
+  test("reports findings with file and line", () => {
+    expect(where(result, "hardcoded-color-css")).toEqual([
+      "apps/web/src/styles.css:4 #f7f7f8",
+      "apps/web/src/styles.css:5 #0654ba",
+    ]);
+    expect(where(result, "tailwind-palette-class")).toEqual([
+      "apps/web/src/components/ui/button.tsx:5 bg-slate-900",
+      "apps/web/src/components/ui/button.tsx:5 text-white",
+    ]);
+    expect(where(result, "tailwind-arbitrary-color")).toEqual(["apps/web/src/routes/budget.tsx:5 bg-[#0654ba]"]);
+    expect(where(result, "outline-none-without-focus")).toEqual(["apps/web/src/components/ui/button.tsx:5 outline-none"]);
+    expect(where(result, "legacy-dark-class")).toHaveLength(2);
+    expect(where(result, "legacy-shadcn-tokens")).toContain("apps/web/src/styles/globals.css:20 hsl(var(--");
+  });
+
+  test("checks the imported stylesheet and counts legacy UI imports", () => {
+    const missing = result.findings.filter((f) => f.check === "css-imports");
+    expect(missing.every((f) => f.file === "apps/web/src/styles/globals.css")).toBe(true);
+    expect(missing).toHaveLength(4);
+    expect(result.checks.find((c) => c.id === "legacy-ui-import")?.summary).toBe("3 import(s) from 3 module(s)");
+  });
+
+  test("--app overrides the inferred app", () => {
+    const zbay = audit(dir, { app: "zbay" });
+    expect(zbay.findings.some((f) => f.check === "favicon" && f.message.includes("zbay.svg"))).toBe(true);
+  });
+
+  test("exits 1 and prints the table, coverage and findings", () => {
+    const { code, out } = cli("audit", dir);
+    expect(code).toBe(1);
+    expect(out).toContain("  dependency                  FAIL");
+    expect(out).toContain("Coverage 17% (0 pass, 5 warn, 10 fail)");
+    expect(out).toContain("apps/web/src/styles.css:5  #0654ba");
+  });
+
+  test("rejects an unknown app", () => {
+    expect(cli("audit", dir, "--app", "nope").code).toBe(2);
+  });
+});

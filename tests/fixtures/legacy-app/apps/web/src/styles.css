@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #f7f7f8;
+  --color-accent: #0654ba;
+}
