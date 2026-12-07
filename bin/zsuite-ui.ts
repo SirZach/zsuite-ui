@@ -3,13 +3,14 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
-import manifestJson from "../manifest.json";
+import manifest from "../manifest.json";
 
-type Manifest = typeof manifestJson;
 type Severity = "warn" | "fail";
-export type Status = "pass" | Severity;
+type Status = "pass" | Severity;
+type Pattern = (typeof manifest.forbiddenPatterns)[number];
+type AppSpec = (typeof manifest.apps)[keyof typeof manifest.apps];
 
-export interface Finding {
+interface Finding {
   check: string;
   severity: Severity;
   message: string;
@@ -18,7 +19,7 @@ export interface Finding {
   match?: string;
 }
 
-export interface Check {
+interface Check {
   id: string;
   status: Status;
   summary: string;
@@ -35,11 +36,31 @@ export interface AuditResult {
   findings: Finding[];
 }
 
-const manifest: Manifest = manifestJson;
+type Issue = Omit<Finding, "check">;
+/** What a check found: its issues, the summary when it has some, and the summary when it passes. */
+type Outcome = { issues: Issue[]; summary: string; pass: string; fix?: string };
+
+interface Context {
+  appDir: string;
+  webDir: string;
+  app: string | null;
+  spec: AppSpec | undefined;
+  deps: Record<string, string>;
+  usesTailwind: boolean;
+  /** Scanned files, relative to webDir. */
+  files: string[];
+  /** A scanned file's text, read once. */
+  read(file: string): string;
+  /** A webDir file as reported: relative to appDir. */
+  where(file: string): string;
+}
+
 const packageRoot = join(import.meta.dir, "..");
 const RANK: Record<Status, number> = { pass: 0, warn: 1, fail: 2 };
-const worst = (statuses: Status[]): Status =>
-  statuses.reduce<Status>((a, b) => (RANK[b] > RANK[a] ? b : a), "pass");
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
+
+const worst = (issues: Issue[]): Status =>
+  issues.reduce<Status>((a, { severity }) => (RANK[severity] > RANK[a] ? severity : a), "pass");
 
 function readJson(path: string): Record<string, unknown> | null {
   try {
@@ -49,47 +70,35 @@ function readJson(path: string): Record<string, unknown> | null {
   }
 }
 
-function hasIndexHtml(dir: string) {
-  return existsSync(join(dir, "index.html")) && existsSync(join(dir, "package.json"));
-}
+const isWebPackage = (dir: string) => existsSync(join(dir, "index.html")) && existsSync(join(dir, "package.json"));
 
-/** The app's web package: appDir itself, or the first apps/* or packages/* with an index.html. */
-export function findWebDir(appDir: string): string | null {
-  if (hasIndexHtml(appDir)) return appDir;
-  const candidates: string[] = [];
-  for (const group of ["apps", "packages"]) {
-    const groupDir = join(appDir, group);
-    if (!existsSync(groupDir)) continue;
-    for (const name of readdirSync(groupDir).sort()) {
-      if (hasIndexHtml(join(groupDir, name))) candidates.push(join(groupDir, name));
-    }
-  }
+/** The app's web package: appDir itself, or apps/web, or the first apps/* or packages/* with an index.html. */
+function findWebDir(appDir: string): string | null {
+  if (isWebPackage(appDir)) return appDir;
+  const candidates = ["apps", "packages"].flatMap((group) => {
+    const dir = join(appDir, group);
+    return existsSync(dir) ? readdirSync(dir).sort().map((name) => join(dir, name)).filter(isWebPackage) : [];
+  });
   return candidates.find((dir) => basename(dir) === "web") ?? candidates[0] ?? null;
 }
 
-type Deps = Record<string, string>;
-
-function dependenciesOf(dirs: string[]): { deps: Deps; names: string[] } {
-  const deps: Deps = {};
+function packages(dirs: string[]) {
+  const deps: Record<string, string> = {};
   const names: string[] = [];
-  for (const dir of dirs) {
-    const pkg = readJson(join(dir, "package.json"));
+  for (const pkg of dirs.map((dir) => readJson(join(dir, "package.json")))) {
     if (!pkg) continue;
     if (typeof pkg.name === "string") names.push(pkg.name);
     for (const field of ["dependencies", "devDependencies", "peerDependencies"]) {
-      Object.assign(deps, (pkg[field] as Deps | undefined) ?? {});
+      Object.assign(deps, (pkg[field] as Record<string, string> | undefined) ?? {});
     }
   }
   return { deps, names };
 }
 
-/** The app from --app, else the first manifest app whose match words appear in a package name or directory. */
-export function inferApp(hints: string[]): string | null {
+/** The first manifest app whose match words appear in a package name or directory name. */
+function inferApp(hints: string[]): string | null {
   const haystack = hints.join(" ").toLowerCase();
-  for (const [app, spec] of Object.entries(manifest.apps)) {
-    if (spec.match.some((word) => haystack.includes(word))) return app;
-  }
-  return null;
+  return Object.entries(manifest.apps).find(([, spec]) => spec.match.some((w) => haystack.includes(w)))?.[0] ?? null;
 }
 
 function walk(dir: string, root: string, out: string[] = []): string[] {
@@ -103,8 +112,6 @@ function walk(dir: string, root: string, out: string[] = []): string[] {
   return out;
 }
 
-const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
-
 function htmlAttributes(html: string, tag: string): Record<string, string>[] {
   const found: Record<string, string>[] = [];
   for (const [, attrs] of html.matchAll(new RegExp(`<${tag}\\b([^>]*)>`, "gi"))) {
@@ -117,260 +124,246 @@ function htmlAttributes(html: string, tag: string): Record<string, string>[] {
   return found;
 }
 
-function sha256(path: string) {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
+const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+const pinnedTag = (spec: string | undefined) => spec?.match(/#(v\d+\.\d+\.\d+[\w.-]*)$/)?.[1] ?? null;
+
+function context(appDir: string, app: string | undefined): Context {
+  const webDir = findWebDir(appDir);
+  if (!webDir) throw new Error(`No web app found in ${appDir}: expected index.html and package.json, or apps/*/index.html.`);
+  const { deps, names } = packages([appDir, webDir]);
+  const id = app ?? inferApp([...names, basename(appDir), basename(webDir)]);
+  const cache = new Map<string, string>();
+  return {
+    appDir,
+    webDir,
+    app: id,
+    spec: id ? manifest.apps[id as keyof typeof manifest.apps] : undefined,
+    deps,
+    usesTailwind: "tailwindcss" in deps,
+    files: walk(webDir, webDir).filter((file) => !manifest.scan.ignore.some((g) => new Bun.Glob(g).match(file))),
+    read(file) {
+      let text = cache.get(file);
+      if (text === undefined) {
+        text = readFileSync(join(webDir, file), "utf8");
+        cache.set(file, text);
+      }
+      return text;
+    },
+    where: (file) => relative(appDir, join(webDir, file)) || ".",
+  };
 }
 
-function pinnedTag(spec: string | undefined) {
-  return spec?.match(/#(v\d+\.\d+\.\d+[\w.-]*)$/)?.[1] ?? null;
+/** @zsuite/ui from a tag, and @ui-sdk pinned exactly. */
+function checkDependency({ deps }: Context): Outcome {
+  const issues: Issue[] = [];
+  const zsuite = deps["@zsuite/ui"];
+  if (!zsuite) {
+    issues.push({ severity: "fail", message: `@zsuite/ui is not a dependency. Add "${manifest.install}".` });
+  } else if (!pinnedTag(zsuite)) {
+    issues.push({ severity: "warn", message: `@zsuite/ui is "${zsuite}", not pinned to a tag such as ${manifest.install}.` });
+  }
+  for (const pkg of manifest.uiSdk.packages) {
+    if (deps[pkg] !== manifest.uiSdk.version) {
+      const now = deps[pkg] ? `"${deps[pkg]}"` : "missing";
+      issues.push({ severity: "fail", message: `${pkg} is ${now}; pin it to exactly ${manifest.uiSdk.version}.` });
+    }
+  }
+  return { issues, summary: `${issues.length} dependency problem(s)`, pass: `@zsuite/ui ${zsuite}` };
+}
+
+type Import = { specifier: string; layer: string | null; line: number };
+
+function cssImports(text: string): Import[] {
+  return [...text.matchAll(/@import\s+(?:url\()?["']([^"']+)["']\)?\s*([^;]*);/g)].map((m) => ({
+    specifier: m[1] ?? "",
+    layer: m[2]?.match(/layer\(\s*([\w.-]+)\s*\)/)?.[1] ?? null,
+    line: text.slice(0, m.index).split("\n").length,
+  }));
+}
+
+/** The documented import order, in the stylesheet that pulls in the theme. */
+function checkCssImports(ctx: Context): Outcome {
+  const issues: Issue[] = [];
+  const required = manifest.cssImports.filter((entry) => ctx.usesTailwind || !("tailwind" in entry));
+  const sheets = ctx.files.filter((f) => f.endsWith(".css")).map((file) => ({ file, imports: cssImports(ctx.read(file)) }));
+  // The sheet with the theme, else the Tailwind or @ui-sdk one the app's code imports.
+  const code = ctx.files.filter((f) => /\.[jt]sx?$/.test(f)).map(ctx.read).join("\n");
+  const imported = ({ file }: { file: string }) => code.includes(`/${basename(file)}"`) || code.includes(`/${basename(file)}'`);
+  const candidates = sheets.filter((s) => s.imports.some((i) => i.specifier === "tailwindcss" || i.specifier.startsWith("@ui-sdk/")));
+  const entry =
+    sheets.find((s) => s.imports.some((i) => i.specifier === "@zsuite/ui/theme.css")) ??
+    candidates.find(imported) ??
+    candidates[0];
+  if (!entry) {
+    issues.push({ severity: "fail", message: "No stylesheet imports @zsuite/ui/theme.css." });
+    return { issues, summary: "1 import problem(s)", pass: "" };
+  }
+  const file = ctx.where(entry.file);
+  let last = -1;
+  for (const want of required) {
+    const at = entry.imports.findIndex((i) => i.specifier === want.specifier);
+    const found = entry.imports[at];
+    if (!found) {
+      issues.push({ severity: "fail", file, message: `Missing @import "${want.specifier}".` });
+      continue;
+    }
+    const line = found.line;
+    if (at < last) {
+      const order = required.map((r) => r.specifier).join(", ");
+      issues.push({ severity: "fail", file, line, message: `"${want.specifier}" is out of order. Expected: ${order}.` });
+    }
+    const wantLayer = "layer" in want ? want.layer : null;
+    if (ctx.usesTailwind && wantLayer && found.layer !== wantLayer) {
+      issues.push({ severity: "fail", file, line, message: `Import "${want.specifier}" with layer(${wantLayer}).` });
+    }
+    if (!wantLayer && found.layer && !(want.specifier.endsWith("theme.css") && found.layer === "components")) {
+      issues.push({ severity: "fail", file, line, message: `Import "${want.specifier}" without layer(${found.layer}).` });
+    }
+    last = Math.max(last, at);
+  }
+  return { issues, summary: `${issues.length} import problem(s)`, pass: `${file} in order` };
+}
+
+/** Density on <html>, and the color scheme through data-color-scheme. */
+function checkRootAttributes(ctx: Context): Outcome {
+  const issues: Issue[] = [];
+  const file = ctx.where("index.html");
+  const html = htmlAttributes(ctx.read("index.html"), "html")[0] ?? {};
+  const density = html["data-density"];
+  const densities = manifest.rootAttributes["data-density"].values;
+  if (density === undefined) {
+    issues.push({ severity: "fail", file, message: `<html> has no data-density (${densities.join(" | ")}).` });
+  } else if (!densities.includes(density)) {
+    issues.push({ severity: "fail", file, message: `data-density="${density}" is not one of ${densities.join(", ")}.` });
+  } else if (ctx.spec && density !== ctx.spec.density) {
+    issues.push({ severity: "warn", file, message: `${ctx.app} is a ${ctx.spec.density} app; <html> has data-density="${density}".` });
+  }
+  const scheme = html["data-color-scheme"];
+  const schemes = manifest.rootAttributes["data-color-scheme"].values;
+  if (scheme !== undefined && !schemes.includes(scheme)) {
+    issues.push({ severity: "fail", file, message: `data-color-scheme="${scheme}" is not one of ${schemes.join(", ")}.` });
+  }
+  if (/\bdark\b/.test(html.class ?? "")) {
+    issues.push({ severity: "warn", file, message: `<html class="${html.class}"> forces dark through a class; use data-color-scheme.` });
+  }
+  const usesColorScheme = ctx.files.some((f) => /\.[jt]sx?$/.test(f) && ctx.read(f).includes("createColorScheme"));
+  if (scheme === undefined && !usesColorScheme) {
+    issues.push({ severity: "warn", file, message: "No data-color-scheme and no createColorScheme: the app can only follow the OS." });
+  }
+  return { issues, summary: `${issues.length} root attribute problem(s)`, pass: `data-density="${density}"` };
+}
+
+/** The Cut icons by hash, and theme-color from the canvas. */
+function checkFavicon(ctx: Context): Outcome {
+  const issues: Issue[] = [];
+  const file = ctx.where("index.html");
+  const html = ctx.read("index.html");
+  const links = htmlAttributes(html, "link");
+  const resolveHref = (href: string) =>
+    [join(ctx.webDir, "public", href.replace(/^\//, "")), join(ctx.webDir, href.replace(/^\//, ""))].find((p) => existsSync(p));
+  const compare = (rel: string, icon: string, severity: Severity) => {
+    const link = links.find((l) => l.rel?.split(/\s+/).includes(rel));
+    const path = link?.href ? resolveHref(link.href) : undefined;
+    const source = `@zsuite/ui/icons/${icon}`;
+    if (!link?.href) issues.push({ severity, file, message: `No <link rel="${rel}">; link ${source}, copied to public/.` });
+    else if (!path) issues.push({ severity, file, message: `${link.href} does not exist; copy ${source} to public/.` });
+    else if (sha256(path) !== sha256(join(packageRoot, "assets/icons", icon))) {
+      issues.push({ severity, file, message: `${link.href} is not the Cut icon; copy ${source} over it.` });
+    }
+  };
+  if (!ctx.spec?.icons) {
+    issues.push({ severity: "warn", file, message: `No Cut favicon for ${ctx.app ?? "an unknown app"} yet; pass --app if this is znab or zbay.` });
+  } else {
+    compare("icon", ctx.spec.icons.favicon, "fail");
+    compare("apple-touch-icon", ctx.spec.icons.appleTouch, "warn");
+  }
+  const themeColors = htmlAttributes(html, "meta").filter((m) => m.name === "theme-color");
+  const allowed = Object.values(manifest.themeColor);
+  if (themeColors.length === 0) {
+    issues.push({ severity: "warn", file, message: `No <meta name="theme-color">; use ${allowed.join(" (light) and ")} (dark).` });
+  }
+  for (const meta of themeColors) {
+    if (!allowed.includes((meta.content ?? "").toLowerCase())) {
+      issues.push({ severity: "fail", file, message: `theme-color ${meta.content} is not the zsuite canvas (${allowed.join(", ")}).` });
+    }
+  }
+  const pass = ctx.spec?.icons ? `${ctx.spec.icons.favicon} and theme-color` : "ok";
+  return { issues, summary: `${issues.length} icon problem(s)`, pass };
+}
+
+/** One forbidden pattern, with file:line for every match. */
+function checkPattern(ctx: Context, pattern: Pattern): Outcome {
+  const regex = new RegExp(pattern.regex, "g");
+  const globs = pattern.globs.map((g) => new Bun.Glob(g));
+  const issues: Issue[] = [];
+  const modules = new Set<string>();
+  for (const file of ctx.files.filter((f) => globs.some((g) => g.match(f)))) {
+    ctx.read(file).split("\n").forEach((text, i) => {
+      if (COMMENT_LINE.test(text)) return;
+      for (const match of text.matchAll(regex)) {
+        if ("count" in pattern && match[1]) modules.add(match[1]);
+        const shown = (match[1] ?? match[0]).trim().slice(0, 80);
+        issues.push({ severity: pattern.severity as Severity, file: ctx.where(file), line: i + 1, match: shown, message: pattern.message });
+      }
+    });
+  }
+  const summary =
+    "count" in pattern
+      ? `${issues.length} import(s) from ${modules.size} module(s)`
+      : `${issues.length} finding(s) in ${new Set(issues.map((r) => r.file)).size} file(s)`;
+  return { issues, summary, pass: "none", fix: pattern.fix };
+}
+
+/** The pinned tag against the repository's tags. */
+function checkRemote(ctx: Context): Outcome {
+  const issues: Issue[] = [];
+  const url = process.env.ZSUITE_UI_REMOTE ?? manifest.repository;
+  const pinned = pinnedTag(ctx.deps["@zsuite/ui"]);
+  const run = Bun.spawnSync(["git", "ls-remote", "--tags", "--refs", url], { stderr: "pipe" });
+  const tags = run.success
+    ? [...run.stdout.toString().matchAll(/refs\/tags\/(v\d+\.\d+\.\d+[\w.-]*)/g)]
+        .map((m) => m[1] ?? "")
+        .sort((a, b) => Bun.semver.order(a.slice(1), b.slice(1)))
+    : [];
+  const latest = tags.at(-1);
+  if (!run.success) issues.push({ severity: "warn", message: `Could not list tags at ${url}.` });
+  else if (!latest) issues.push({ severity: "warn", message: `${url} has no version tags yet.` });
+  else if (!pinned) issues.push({ severity: "warn", message: `@zsuite/ui is not pinned to a tag; the latest is ${latest}.` });
+  else if (!tags.includes(pinned)) issues.push({ severity: "fail", message: `${pinned} is not a tag of ${url}.` });
+  else if (pinned !== latest) issues.push({ severity: "warn", message: `${pinned} is pinned; ${latest} is available.` });
+  const summary = issues[0]?.message ?? `${pinned} is the latest`;
+  return { issues, summary, pass: summary };
 }
 
 export function audit(appDir: string, options: { app?: string; remote?: boolean } = {}): AuditResult {
-  const webDir = findWebDir(appDir);
-  if (!webDir) throw new Error(`No web app found in ${appDir}: expected index.html and package.json, or apps/*/index.html.`);
-
-  const checks: Check[] = [];
-  const findings: Finding[] = [];
-  const rel = (path: string) => relative(appDir, path) || ".";
-  const webRel = (file: string) => rel(join(webDir, file));
-  const add = (check: Omit<Check, "status">, results: Omit<Finding, "check">[], pass = "ok") => {
-    const status = worst(results.map((r) => r.severity));
-    checks.push({ ...check, status, summary: status === "pass" ? pass : check.summary });
-    for (const result of results) findings.push({ check: check.id, ...result });
-  };
-
-  const { deps, names } = dependenciesOf([appDir, webDir]);
-  const app = options.app ?? inferApp([...names, basename(appDir), basename(webDir)]);
-  const appSpec = app ? manifest.apps[app as keyof Manifest["apps"]] : undefined;
-  const usesTailwind = "tailwindcss" in deps;
-  const files = walk(webDir, webDir).filter((file) => !manifest.scan.ignore.some((g) => new Bun.Glob(g).match(file)));
-  const read = (file: string) => readFileSync(join(webDir, file), "utf8");
-
-  // 1. dependency: @zsuite/ui from a tag, @ui-sdk pinned exactly.
-  {
-    const results: Omit<Finding, "check">[] = [];
-    const zsuite = deps["@zsuite/ui"];
-    if (!zsuite) {
-      results.push({ severity: "fail", message: `@zsuite/ui is not a dependency. Add "${manifest.install}".` });
-    } else if (!pinnedTag(zsuite)) {
-      results.push({ severity: "warn", message: `@zsuite/ui is "${zsuite}", not pinned to a tag such as ${manifest.install}.` });
-    }
-    for (const pkg of manifest.uiSdk.packages) {
-      if (deps[pkg] !== manifest.uiSdk.version) {
-        results.push({
-          severity: "fail",
-          message: `${pkg} is ${deps[pkg] ? `"${deps[pkg]}"` : "missing"}; pin it to exactly ${manifest.uiSdk.version}.`,
-        });
-      }
-    }
-    add({ id: "dependency", summary: `${results.length} dependency problem(s)` }, results, `@zsuite/ui ${zsuite}`);
-  }
-
-  // 2. css-imports: the documented order, in the stylesheet that pulls in the theme.
-  {
-    const results: Omit<Finding, "check">[] = [];
-    const required = manifest.cssImports.filter((entry) => usesTailwind || !("tailwind" in entry));
-    const cssFiles = files.filter((file) => file.endsWith(".css"));
-    const parse = (file: string) => {
-      const text = read(file);
-      return [...text.matchAll(/@import\s+(?:url\()?["']([^"']+)["']\)?\s*([^;]*);/g)].map((m) => ({
-        specifier: m[1] ?? "",
-        layer: m[2]?.match(/layer\(\s*([\w.-]+)\s*\)/)?.[1] ?? null,
-        line: text.slice(0, m.index).split("\n").length,
-      }));
-    };
-    // The stylesheet with the theme, else the Tailwind or @ui-sdk one the app's code imports.
-    const code = files.filter((f) => /\.[jt]sx?$/.test(f)).map(read).join("\n");
-    const imported = (file: string) => code.includes(`/${basename(file)}"`) || code.includes(`/${basename(file)}'`);
-    const candidates = cssFiles.filter((file) =>
-      parse(file).some((i) => i.specifier === "tailwindcss" || i.specifier.startsWith("@ui-sdk/")),
-    );
-    const entry =
-      cssFiles.find((file) => parse(file).some((i) => i.specifier === "@zsuite/ui/theme.css")) ??
-      candidates.find(imported) ??
-      candidates[0];
-    if (!entry) {
-      results.push({ severity: "fail", message: "No stylesheet imports @zsuite/ui/theme.css." });
-    } else {
-      const imports = parse(entry);
-      let last = -1;
-      for (const want of required) {
-        const at = imports.findIndex((i) => i.specifier === want.specifier);
-        const found = imports[at];
-        if (!found) {
-          results.push({ severity: "fail", file: webRel(entry), message: `Missing @import "${want.specifier}".` });
-          continue;
-        }
-        if (at < last) {
-          results.push({
-            severity: "fail",
-            file: webRel(entry),
-            line: found.line,
-            message: `"${want.specifier}" is out of order. Expected: ${required.map((r) => r.specifier).join(", ")}.`,
-          });
-        }
-        const wantLayer = "layer" in want ? want.layer : null;
-        if (usesTailwind && wantLayer && found.layer !== wantLayer) {
-          results.push({
-            severity: "fail",
-            file: webRel(entry),
-            line: found.line,
-            message: `Import "${want.specifier}" with layer(${wantLayer}).`,
-          });
-        }
-        if (!wantLayer && found.layer && !(want.specifier.endsWith("theme.css") && found.layer === "components")) {
-          results.push({
-            severity: "fail",
-            file: webRel(entry),
-            line: found.line,
-            message: `Import "${want.specifier}" without layer(${found.layer}).`,
-          });
-        }
-        last = Math.max(last, at);
-      }
-    }
-    add({ id: "css-imports", summary: `${results.length} import problem(s)` }, results, `${entry ? webRel(entry) : ""} in order`);
-  }
-
-  const indexHtml = read("index.html");
-  const htmlTag = htmlAttributes(indexHtml, "html")[0] ?? {};
-
-  // 3. root-attributes: density on <html>, and the color scheme through data-color-scheme.
-  {
-    const results: Omit<Finding, "check">[] = [];
-    const file = webRel("index.html");
-    const density = htmlTag["data-density"];
-    const allowedDensity = manifest.rootAttributes["data-density"].values;
-    if (density === undefined) {
-      results.push({ severity: "fail", file, message: `<html> has no data-density (${allowedDensity.join(" | ")}).` });
-    } else if (!allowedDensity.includes(density)) {
-      results.push({ severity: "fail", file, message: `data-density="${density}" is not one of ${allowedDensity.join(", ")}.` });
-    } else if (appSpec && density !== appSpec.density) {
-      results.push({ severity: "warn", file, message: `${app} is a ${appSpec.density} app; <html> has data-density="${density}".` });
-    }
-    const scheme = htmlTag["data-color-scheme"];
-    const allowedScheme = manifest.rootAttributes["data-color-scheme"].values;
-    if (scheme !== undefined && !allowedScheme.includes(scheme)) {
-      results.push({ severity: "fail", file, message: `data-color-scheme="${scheme}" is not one of ${allowedScheme.join(", ")}.` });
-    }
-    if (/\bdark\b/.test(htmlTag.class ?? "")) {
-      results.push({ severity: "warn", file, message: `<html class="${htmlTag.class}"> forces dark through a class; use data-color-scheme.` });
-    }
-    const usesColorScheme = files.some((f) => /\.[jt]sx?$/.test(f) && read(f).includes("createColorScheme"));
-    if (scheme === undefined && !usesColorScheme) {
-      results.push({
-        severity: "warn",
-        file,
-        message: "No data-color-scheme and no createColorScheme: the app can only follow the OS.",
-      });
-    }
-    add({ id: "root-attributes", summary: `${results.length} root attribute problem(s)` }, results, `data-density="${density}"`);
-  }
-
-  // 4. favicon: the Cut icons by hash, and theme-color from the canvas.
-  {
-    const results: Omit<Finding, "check">[] = [];
-    const file = webRel("index.html");
-    const links = htmlAttributes(indexHtml, "link");
-    const resolve = (href: string) =>
-      [join(webDir, "public", href.replace(/^\//, "")), join(webDir, href.replace(/^\//, ""))].find((p) => existsSync(p));
-    const compare = (rel: string, icon: string, severity: Severity) => {
-      const link = links.find((l) => l.rel?.split(/\s+/).includes(rel));
-      const path = link?.href ? resolve(link.href) : undefined;
-      const source = `@zsuite/ui/icons/${icon}`;
-      if (!link?.href) results.push({ severity, file, message: `No <link rel="${rel}">; link ${source}, copied to public/.` });
-      else if (!path) results.push({ severity, file, message: `${link.href} does not exist; copy ${source} to public/.` });
-      else if (sha256(path) !== sha256(join(packageRoot, "assets/icons", icon))) {
-        results.push({ severity, file, message: `${link.href} is not the Cut icon; copy ${source} over it.` });
-      }
-    };
-    if (!appSpec?.icons) {
-      results.push({ severity: "warn", file, message: `No Cut favicon for ${app ?? "an unknown app"} yet; pass --app if this is znab or zbay.` });
-    } else {
-      compare("icon", appSpec.icons.favicon, "fail");
-      compare("apple-touch-icon", appSpec.icons.appleTouch, "warn");
-    }
-    const themeColors = htmlAttributes(indexHtml, "meta").filter((m) => m.name === "theme-color");
-    const allowed = Object.values(manifest.themeColor);
-    if (themeColors.length === 0) {
-      results.push({ severity: "warn", file, message: `No <meta name="theme-color">; use ${allowed.join(" (light) and ")} (dark).` });
-    }
-    for (const meta of themeColors) {
-      if (!allowed.includes((meta.content ?? "").toLowerCase())) {
-        results.push({ severity: "fail", file, message: `theme-color ${meta.content} is not the zsuite canvas (${allowed.join(", ")}).` });
-      }
-    }
-    add({ id: "favicon", summary: `${results.length} icon problem(s)` }, results, appSpec?.icons ? `${appSpec.icons.favicon} and theme-color` : "ok");
-  }
-
-  // 5. forbidden patterns, one check per pattern, with file:line.
-  for (const pattern of manifest.forbiddenPatterns) {
-    const regex = new RegExp(pattern.regex, "g");
-    const globs = pattern.globs.map((g) => new Bun.Glob(g));
-    const results: Omit<Finding, "check">[] = [];
-    const modules = new Set<string>();
-    for (const file of files) {
-      if (!globs.some((g) => g.match(file))) continue;
-      read(file)
-        .split("\n")
-        .forEach((text, i) => {
-          if (COMMENT_LINE.test(text)) return;
-          for (const match of text.matchAll(regex)) {
-            if ("count" in pattern && match[1]) modules.add(match[1]);
-            results.push({
-              severity: pattern.severity as Severity,
-              file: webRel(file),
-              line: i + 1,
-              match: (match[1] ?? match[0]).trim().slice(0, 80),
-              message: pattern.message,
-            });
-          }
-        });
-    }
-    const summary =
-      "count" in pattern
-        ? `${results.length} import(s) from ${modules.size} module(s)`
-        : `${results.length} finding(s) in ${new Set(results.map((r) => r.file)).size} file(s)`;
-    add({ id: pattern.id, summary, fix: pattern.fix }, results, "none");
-  }
-
-  // 6. remote-version: the pinned tag against the repository's tags.
-  if (options.remote) {
-    const results: Omit<Finding, "check">[] = [];
-    const url = process.env.ZSUITE_UI_REMOTE ?? manifest.repository;
-    const pinned = pinnedTag(deps["@zsuite/ui"]);
-    const run = Bun.spawnSync(["git", "ls-remote", "--tags", "--refs", url], { stderr: "pipe" });
-    const tags = run.success
-      ? [...run.stdout.toString().matchAll(/refs\/tags\/(v\d+\.\d+\.\d+[\w.-]*)/g)]
-          .map((m) => m[1] ?? "")
-          .sort((a, b) => Bun.semver.order(a.slice(1), b.slice(1)))
-      : [];
-    const latest = tags.at(-1);
-    let summary = `${pinned} is the latest`;
-    if (!run.success) results.push({ severity: "warn", message: `Could not list tags at ${url}.` });
-    else if (!latest) results.push({ severity: "warn", message: `${url} has no version tags yet.` });
-    else if (!pinned) results.push({ severity: "warn", message: `@zsuite/ui is not pinned to a tag; the latest is ${latest}.` });
-    else if (!tags.includes(pinned)) results.push({ severity: "fail", message: `${pinned} is not a tag of ${url}.` });
-    else if (pinned !== latest) results.push({ severity: "warn", message: `${pinned} is pinned; ${latest} is available.` });
-    if (results[0]) summary = results[0].message;
-    add({ id: "remote-version", summary }, results, summary);
-  }
-
-  const score = checks.reduce((sum, c) => sum + (c.status === "pass" ? 1 : c.status === "warn" ? 0.5 : 0), 0);
+  const ctx = context(appDir, options.app);
+  const outcomes: [string, Outcome][] = [
+    ["dependency", checkDependency(ctx)],
+    ["css-imports", checkCssImports(ctx)],
+    ["root-attributes", checkRootAttributes(ctx)],
+    ["favicon", checkFavicon(ctx)],
+    ...manifest.forbiddenPatterns.map((p): [string, Outcome] => [p.id, checkPattern(ctx, p)]),
+    ...(options.remote ? [["remote-version", checkRemote(ctx)] as [string, Outcome]] : []),
+  ];
+  const checks = outcomes.map(([id, { issues, summary, pass, fix }]): Check => {
+    const status = worst(issues);
+    return { id, status, summary: status === "pass" ? pass : summary, ...(fix ? { fix } : {}) };
+  });
+  const score = checks.reduce((sum, c) => sum + 1 - RANK[c.status] / 2, 0);
   return {
-    app,
+    app: ctx.app,
     appDir,
-    webDir: rel(webDir),
+    webDir: relative(appDir, ctx.webDir) || ".",
     rules: manifest.version,
     coverage: Math.round((100 * score) / checks.length),
     checks,
-    findings,
+    findings: outcomes.flatMap(([check, { issues }]) => issues.map((issue) => ({ check, ...issue }))),
   };
 }
 
 const LIMIT = 10;
 
-export function formatText(result: AuditResult): string {
+function formatText(result: AuditResult): string {
   const out: string[] = [];
   const width = Math.max(...result.checks.map((c) => c.id.length)) + 2;
   out.push(`zsuite-ui audit: ${result.app ?? "unknown app"} at ${result.webDir} (rules ${result.rules})`, "");
