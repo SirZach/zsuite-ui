@@ -1,0 +1,145 @@
+{
+  "cssImports": [
+    { "specifier": "@ui-sdk/core/layer.css" },
+    { "specifier": "tailwindcss", "tailwind": true },
+    { "specifier": "@ui-sdk/core/web.css", "layer": "components" },
+    { "specifier": "@zsuite/ui/theme.css" },
+    { "specifier": "@zsuite/ui/tailwind.css", "tailwind": true }
+  ],
+  "rootAttributes": {
+    "data-density": ["compact", "comfortable"],
+    "data-color-scheme": ["system", "light", "dark"]
+  },
+  "themeColor": {
+    "light": "#eef1f5",
+    "dark": "#020817"
+  },
+  "apps": {
+    "znab": {
+      "match": ["znab"],
+      "density": "compact",
+      "icons": {
+        "favicon": "znab.svg",
+        "favicon32": "znab-32.png",
+        "appleTouch": "znab-180.png",
+        "appleTouchSvg": "znab-touch.svg",
+        "pwa192": "znab-192.png",
+        "pwa512": "znab-512.png",
+        "maskable512": "znab-maskable-512.png"
+      }
+    },
+    "zbay": {
+      "match": ["zbay", "ebay"],
+      "density": "comfortable",
+      "icons": {
+        "favicon": "zbay.svg",
+        "favicon32": "zbay-32.png",
+        "appleTouch": "zbay-180.png",
+        "appleTouchSvg": "zbay-touch.svg",
+        "pwa192": "zbay-192.png",
+        "pwa512": "zbay-512.png"
+      }
+    },
+    "subplanz": {
+      "match": ["subplanz"],
+      "density": "comfortable",
+      "icons": null
+    }
+  },
+  "scan": {
+    "skipDirs": ["node_modules", "dist", "build", "coverage", "public", ".git", ".turbo", ".vite", ".output"],
+    "ignore": ["**/*.test.*", "**/*.spec.*", "**/*.stories.*", "**/*.gen.ts", "**/*.d.ts"]
+  },
+  "forbiddenPatterns": [
+    {
+      "id": "hardcoded-color-css",
+      "severity": "fail",
+      "globs": ["**/*.css"],
+      "regex": "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\\w-])|\\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\\(\\s*[\\d.]",
+      "message": "A color literal in app CSS. Colors come from the theme so both schemes and every app stay in step.",
+      "fix": "Use var(--ui-*) or var(--zs-*), or a theme utility such as bg-surface or text-muted-foreground."
+    },
+    {
+      "id": "hardcoded-color-ts",
+      "severity": "warn",
+      "globs": ["**/*.{ts,tsx,js,jsx}"],
+      "regex": "[\"'`]#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})[\"'`]|\\b(?:rgba?|hsla?|oklch)\\(\\s*\\d",
+      "message": "A color literal in code, often a chart or inline style.",
+      "fix": "Read the token instead: var(--zs-chart-1) in styles, or getComputedStyle(el).getPropertyValue(\"--zs-chart-1\") for canvas charts."
+    },
+    {
+      "id": "tailwind-palette-class",
+      "severity": "fail",
+      "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
+      "regex": "(?<![\\w-])(?:[\\w-]+:)*(?:bg|text|border(?:-[trblxyse])?|ring|outline|fill|stroke|from|via|to|divide|placeholder|decoration|caret|shadow|accent)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d{2,3}|black|white)(?:/\\d+)?(?![\\w-])",
+      "message": "A Tailwind palette color. The palette ignores the theme, the color scheme and the contrast checks.",
+      "fix": "Use a theme color: bg-surface, bg-canvas, text-foreground, text-muted-foreground, border-border, bg-primary text-primary-foreground, text-destructive."
+    },
+    {
+      "id": "tailwind-arbitrary-color",
+      "severity": "fail",
+      "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
+      "regex": "(?<![\\w-])(?:bg|text|border|ring|outline|fill|stroke|from|via|to|divide|decoration|caret|shadow)-\\[(?:#|rgba?\\(|hsla?\\(|oklch\\(|color:)[^\\]\\s]*\\]?",
+      "message": "An arbitrary color class.",
+      "fix": "Use a theme color, or bg-(--zs-token) for a token without an alias."
+    },
+    {
+      "id": "rounded-class",
+      "severity": "warn",
+      "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
+      "regex": "(?<![\\w-])(?=(?:[\\w-]+:)*rounded(?![\\w]))(?<=(?:\\bclass(?:Name)?\\s*=\\s*\\{?\\s*|\\b(?:cn|cva|clsx|twMerge|twJoin)\\(\\s*)[\"'`][^\"'`]*|@apply\\s[^;]*)((?:[\\w-]+:)*rounded(?:-(?!none(?![\\w-]))[\\w\\[\\]().%/-]+)?)(?![\\w-])",
+      "message": "Rounded corners in a class list. The Cut has no radius: parts are chamfered or square.",
+      "fix": "Drop it. Buttons, cards and badges are cut by the theme; for other elements add data-cut=\"sm\", \"md\" or \"lg\"."
+    },
+    {
+      "id": "font-family-override",
+      "severity": "warn",
+      "globs": ["**/*.{css,ts,tsx,js,jsx}"],
+      "regex": "font-family\\s*:(?!\\s*(?:var\\(--|inherit|initial|unset))|fontFamily\\s*:|(?<![\\w-])font-\\[(?!\\d)",
+      "message": "A font family override. zsuite sets Barlow and Barlow Condensed.",
+      "fix": "Use font-sans, font-display or font-mono."
+    },
+    {
+      "id": "legacy-shadcn-tokens",
+      "severity": "fail",
+      "globs": ["**/*.{css,ts,tsx}"],
+      "regex": "^\\s*--(?:background|foreground|card|card-foreground|popover|popover-foreground|primary|primary-foreground|secondary|secondary-foreground|muted|muted-foreground|accent|accent-foreground|destructive|destructive-foreground|border|input|ring|radius|chart-\\d|sidebar[\\w-]*)\\s*:|hsl\\(var\\(--",
+      "message": "The shadcn token system (bare hsl triplet variables). It competes with the zsuite tokens.",
+      "fix": "Delete the :root and .dark variable blocks; @zsuite/ui/tailwind.css keeps the bg-background, bg-card and text-primary class names working."
+    },
+    {
+      "id": "legacy-theme-colors",
+      "severity": "fail",
+      "globs": ["**/*.css"],
+      "regex": "^\\s*--color-[\\w-]+\\s*:(?!\\s*var\\(--(?:zs|ui)-)",
+      "message": "An app @theme color. App palettes drift from the suite.",
+      "fix": "Delete it and use the theme colors from @zsuite/ui/tailwind.css; alias a zsuite token if a name is missing."
+    },
+    {
+      "id": "legacy-dark-class",
+      "severity": "warn",
+      "globs": ["**/*.{html,ts,tsx,css}"],
+      "regex": "<html\\b[^<>]*\\bclass=\"[^\"]*\\bdark\\b|classList\\.(?:add|toggle|remove)\\(\\s*[\"']dark[\"']|@custom-variant\\s+dark\\s*\\(\\s*&:is\\(\\.dark",
+      "message": "A .dark class switch. zsuite follows data-color-scheme.",
+      "fix": "Use createColorScheme from @ui-sdk/core, which writes data-color-scheme on <html>; the dark: variant in @zsuite/ui/tailwind.css follows it."
+    },
+    {
+      "id": "outline-none-without-focus",
+      "severity": "fail",
+      "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
+      "regex": "^(?!.*focus-visible).*?((?<![\\w-])outline-none(?![\\w-])|outline\\s*:\\s*(?:none|0)\\b)",
+      "skipInSelector": "focus-visible",
+      "message": "The focus outline removed with no focus-visible style on the same line or in the rule's selector.",
+      "fix": "Drop it: the theme draws a 2px ring that follows the cut. If you replace it, add a focus-visible style alongside."
+    },
+    {
+      "id": "legacy-ui-import",
+      "severity": "warn",
+      "count": true,
+      "globs": ["**/*.{ts,tsx,js,jsx}"],
+      "regex": "from\\s+[\"']((?:@base-ui(?:-components)?/react|@radix-ui/[\\w-]+|radix-ui|@headlessui/react|@mui/[\\w-]+|@chakra-ui/[\\w-]+|vaul|cmdk|sonner|[@~]/components/ui)(?:/[\\w/.-]*)?)[\"']",
+      "message": "Imports from a UI library other than @ui-sdk. Each one is a part still to move.",
+      "fix": "Move the part to @ui-sdk/react, styled by the theme, or to a @zsuite/ui component."
+    }
+  ]
+}

@@ -1,0 +1,1169 @@
+/*
+  @zsuite/ui components: the Cut over @ui-sdk.
+
+  Targets the data-slot and data-* state attributes @ui-sdk/react 0.1.0-beta.24 renders, so it
+  sits on top of @ui-sdk/core/web.css. zsuite's own parts use data-slot="zs-*". Every size inside
+  a component is a multiple of --ui-spacing, so it follows data-density.
+
+  The cut: parts below set --zs-cut-tl and --zs-cut-br (chamfer legs), --zs-edge (edge color) and,
+  on fills, --zs-ring-inner. Where corner-shape is supported, border-radius plus corner-shape: bevel
+  draws the cut, and the edge, outline and shadow follow it. Elsewhere a clip-path cuts the part and
+  a ::before frame (an evenodd polygon) draws the edge and the focus ring inside the cut, where the
+  clip cannot reach them. Do not put your own ::before on a cut part.
+
+  Any element can take the cut with data-cut="xs|sm|md|lg|chip|control|container". Set --zs-edge
+  to give it an edge.
+*/
+
+/* ---------- Wiring ---------- */
+
+:root {
+  /* Lucide geometry with square caps and mitred joins, so drawn icons end like the cut. */
+  --ui-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ui-icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --ui-icon-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='square'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+  --ui-icon-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+}
+
+[data-density] {
+  font-size: var(--ui-font-size);
+}
+
+body {
+  margin: 0;
+  background: var(--zs-canvas);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-font-size);
+  line-height: var(--ui-line-height);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Every figure lines up. */
+:where(table, [data-numeric], [data-slot="zs-stat-value"], [data-slot="zs-money"]) {
+  font-variant-numeric: tabular-nums;
+}
+
+a {
+  color: var(--zs-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+}
+
+/* A solid 2px ring with a 2px gap; corner-shape makes it follow the cut. */
+:where(a, button, input, select, textarea, summary, [data-slot]):focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
+}
+
+[data-slot] {
+  box-sizing: border-box;
+}
+
+[data-slot] > svg {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+}
+
+svg[data-icon] {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  flex-shrink: 0;
+}
+
+/* ---------- The cut ---------- */
+
+/* Sizes: each part's chamfer role. Any element takes one with data-cut. */
+:is(
+  [data-slot="button"], [data-slot="dialog-trigger"], [data-slot="dialog-close"], [data-slot="menu-trigger"],
+  [data-slot="tooltip-trigger"], [data-slot="popover-trigger"], [data-slot="toast-action"],
+  [data-slot="pagination-link"], [data-slot="pagination-previous"], [data-slot="pagination-next"],
+  [data-slot="zs-nav-item"], [data-slot="zs-app-link"], [data-slot="tabs-tab"],
+  [data-slot="menu-content"], [data-slot="select-content"], [data-slot="popover-content"]
+) {
+  --zs-cut: var(--zs-cut-control);
+}
+
+:is([data-slot="zs-card"], [data-slot="dialog-content"], [data-slot="toast"]) {
+  --zs-cut: var(--zs-cut-container);
+}
+
+:is([data-slot="zs-badge"], [data-slot="tooltip-content"]) {
+  --zs-cut: var(--zs-cut-chip);
+}
+
+:is([data-slot="checkbox"], [data-slot="switch"], [data-slot="switch-thumb"]) {
+  --zs-cut: var(--zs-cut-xs);
+}
+
+[data-cut="xs"] { --zs-cut: var(--zs-cut-xs); }
+[data-cut="sm"] { --zs-cut: var(--zs-cut-sm); }
+[data-cut="md"] { --zs-cut: var(--zs-cut-md); }
+[data-cut="lg"] { --zs-cut: var(--zs-cut-lg); }
+[data-cut="chip"] { --zs-cut: var(--zs-cut-chip); }
+[data-cut="control"] { --zs-cut: var(--zs-cut-control); }
+[data-cut="container"] { --zs-cut: var(--zs-cut-container); }
+
+/*
+  The cut parts, listed once. Two opposite corners, top-left and bottom-right, on the Z's axis.
+  :where() keeps this at zero specificity, so each part's own rules below refine it.
+*/
+:where(
+  [data-slot="button"], [data-slot="dialog-trigger"], [data-slot="dialog-close"], [data-slot="menu-trigger"],
+  [data-slot="tooltip-trigger"], [data-slot="popover-trigger"], [data-slot="toast-action"],
+  [data-slot="pagination-link"], [data-slot="pagination-previous"], [data-slot="pagination-next"],
+  [data-slot="zs-nav-item"], [data-slot="zs-app-link"], [data-slot="tabs-tab"], [data-slot="zs-card"],
+  [data-slot="dialog-content"], [data-slot="toast"], [data-slot="menu-content"], [data-slot="select-content"],
+  [data-slot="popover-content"], [data-slot="zs-badge"], [data-slot="tooltip-content"], [data-slot="checkbox"],
+  [data-slot="switch"], [data-slot="switch-thumb"], [data-cut]
+) {
+  /* Cut variables do not inherit into nested cut parts: each part starts from these. */
+  --zs-edge: transparent;
+  --zs-ring-inner: initial;
+  --zs-frame: initial;
+  --zs-frame-width: initial;
+
+  /* Exceptions: a menu trigger inside a menu is a row, and only the selected tab is cut. */
+  &:not([data-slot="menu-content"] [data-slot="menu-trigger"], [data-slot="tabs-tab"]:not([data-selected])) {
+    --zs-cut-tl: var(--zs-cut);
+    --zs-cut-br: var(--zs-cut);
+    border: var(--zs-edge-width) solid var(--zs-edge);
+
+    @supports (corner-shape: bevel) {
+      border-radius: var(--zs-cut-tl) 0 var(--zs-cut-br) 0;
+      corner-shape: bevel;
+    }
+
+    /*
+      Elsewhere a clip-path cuts the part, and a ::before frame draws the edge and the focus ring
+      inside the cut, where the clip cannot reach. ::before, because @ui-sdk spends ::after on touch
+      hit areas. Pagination previous and next drawn with @ui-sdk's own chevron (on ::before, when
+      they hold no svg) stay square here.
+    */
+    @supports not (corner-shape: bevel) {
+      &:not(:is([data-slot="pagination-previous"], [data-slot="pagination-next"]):not(:has(svg))) {
+        border-radius: 0;
+        border-color: transparent;
+        clip-path: polygon(
+          var(--zs-cut-tl) 0, 100% 0, 100% calc(100% - var(--zs-cut-br)),
+          calc(100% - var(--zs-cut-br)) 100%, 0 100%, 0 var(--zs-cut-tl)
+        );
+
+        /* The frame: the edge (and, on focus, the ring) as a band inside the cut outline. */
+        &::before {
+          --w: var(--zs-frame-width, var(--zs-edge-width));
+          content: "";
+          position: absolute;
+          inset: calc(-1 * var(--zs-edge-width));
+          pointer-events: none;
+          background: var(--zs-frame, var(--zs-edge));
+          clip-path: polygon(evenodd,
+            var(--zs-cut-tl) 0, 100% 0, 100% calc(100% - var(--zs-cut-br)),
+            calc(100% - var(--zs-cut-br)) 100%, 0 100%, 0 var(--zs-cut-tl), var(--zs-cut-tl) 0,
+            calc(var(--zs-cut-tl) + var(--w) * 0.4142) var(--w),
+            calc(100% - var(--w)) var(--w),
+            calc(100% - var(--w)) calc(100% - var(--zs-cut-br) - var(--w) * 0.4142),
+            calc(100% - var(--zs-cut-br) - var(--w) * 0.4142) calc(100% - var(--w)),
+            var(--w) calc(100% - var(--w)),
+            var(--w) calc(var(--zs-cut-tl) + var(--w) * 0.4142),
+            calc(var(--zs-cut-tl) + var(--w) * 0.4142) var(--w)
+          );
+        }
+
+        /* The clip would cut an outside outline, so focus draws the ring inside instead. */
+        &:focus-visible {
+          outline: none;
+          --zs-frame: var(--zs-ring-inner, var(--ui-ring));
+          --zs-frame-width: 2px;
+        }
+
+        /* Parts in the page flow anchor their frame; popups and dialogs are already positioned. */
+        &:not(:where(
+          [data-slot="dialog-content"], [data-slot="toast"], [data-slot="menu-content"],
+          [data-slot="select-content"], [data-slot="popover-content"], [data-slot="tooltip-content"]
+        )) {
+          position: relative;
+        }
+      }
+    }
+  }
+}
+
+/* The selected tab is cut on its top-left only; its bottom sits on the tab line. */
+[data-slot="tabs-tab"][data-selected] {
+  --zs-cut-br: 0px;
+}
+
+/* The bevel: an orange line inside the top-left cut marks the current item. */
+:is([data-slot="zs-nav-item"][aria-current="page"], [data-slot="tabs-tab"][data-selected], [data-slot="zs-card"][data-accent]) {
+  --zs-bevel-at: calc(var(--zs-cut-tl) * 0.7071);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-image: linear-gradient(
+    var(--zs-hatch-angle),
+    transparent var(--zs-bevel-at),
+    var(--zs-bevel) var(--zs-bevel-at) calc(var(--zs-bevel-at) + var(--zs-bevel-width)),
+    transparent calc(var(--zs-bevel-at) + var(--zs-bevel-width))
+  );
+}
+
+/* The hatch: money that is not real yet. Never decoration, never on ui-muted group rows. */
+[data-hatch] {
+  --zs-hatch-color: var(--zs-hatch);
+  background-image: repeating-linear-gradient(
+    var(--zs-hatch-angle),
+    var(--zs-hatch-color) 0 var(--zs-hatch-stripe),
+    transparent var(--zs-hatch-stripe) var(--zs-hatch-pitch)
+  );
+}
+
+[data-hatch="overspent"] {
+  --zs-hatch-color: var(--zs-hatch-danger);
+}
+
+/* ---------- Buttons (@ui-sdk button and every button-like part) ---------- */
+
+:is(
+  [data-slot="button"],
+  [data-slot="dialog-trigger"],
+  [data-slot="dialog-close"],
+  [data-slot="menu-trigger"]:not([data-slot="menu-content"] *),
+  [data-slot="tooltip-trigger"],
+  [data-slot="popover-trigger"],
+  [data-slot="toast-action"],
+  [data-slot="pagination-link"],
+  [data-slot="pagination-previous"],
+  [data-slot="pagination-next"]
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--ui-spacing) * 1.5);
+  height: calc(var(--ui-spacing) * 8);
+  padding-inline: calc(var(--ui-spacing) * 3.5);
+  background-color: var(--ui-muted);
+  color: var(--ui-foreground);
+  font-family: var(--zs-font-display);
+  font-size: calc(var(--ui-font-size) + 0.0625rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+
+  &:hover:not([data-disabled]) {
+    background-color: color-mix(in oklab, var(--ui-muted) 88%, var(--ui-foreground));
+  }
+
+  &[data-variant="solid"] {
+    --zs-ring-inner: var(--ui-primary-foreground);
+    background-color: var(--ui-primary);
+    color: var(--ui-primary-foreground);
+    font-weight: 700;
+
+    &:hover:not([data-disabled]) {
+      background-color: color-mix(in oklab, var(--ui-primary) 88%, var(--ui-primary-foreground));
+    }
+  }
+
+  &[data-variant="destructive"] {
+    --zs-ring-inner: var(--zs-danger-solid-foreground);
+    background-color: var(--zs-danger-solid);
+    color: var(--zs-danger-solid-foreground);
+    font-weight: 700;
+
+    &:hover:not([data-disabled]) {
+      background-color: color-mix(in oklab, var(--zs-danger-solid) 88%, var(--ui-foreground));
+    }
+  }
+
+  /* Quiet actions inside tables, toolbars and card headers. */
+  &[data-variant="ghost"] {
+    background-color: transparent;
+
+    &:hover:not([data-disabled]) {
+      background-color: var(--ui-muted);
+    }
+  }
+
+  /* Sizes are unit counts, so they follow density too. */
+  &[data-size="sm"] {
+    height: calc(var(--ui-spacing) * 6.5);
+    padding-inline: calc(var(--ui-spacing) * 2.5);
+    font-size: var(--ui-font-size);
+  }
+
+  /* Touch target for phone flows (zbay upload): 48px whatever the density. */
+  &[data-size="lg"] {
+    --zs-cut: var(--zs-cut-md);
+    height: 3rem;
+    padding-inline: 1.5rem;
+    font-size: 1.0625rem;
+  }
+
+  &[data-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &[aria-label]:has(> svg:only-child) {
+    width: calc(var(--ui-spacing) * 8);
+    padding: 0;
+  }
+}
+
+/* ---------- Field, input, select: square, because they are where you type ---------- */
+
+[data-slot="field"] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-spacing) * 1.5);
+  min-width: 0;
+}
+
+:is([data-slot="field-label"], [data-slot="select-label"]) {
+  display: block;
+  color: var(--ui-foreground);
+  font-family: var(--zs-font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+[data-slot="field-description"] {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+}
+
+[data-slot="field-error"] {
+  margin: 0;
+  color: var(--ui-destructive);
+  font-size: 0.75rem;
+}
+
+:is([data-slot="input"], [data-slot="textarea"]) {
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--ui-spacing) * 8);
+  padding-inline: calc(var(--ui-spacing) * 2.5);
+  border: var(--zs-edge-width) solid var(--ui-input);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font: inherit;
+  font-size: var(--ui-font-size);
+
+  &::placeholder {
+    color: var(--ui-muted-foreground);
+  }
+
+  &:is(:focus-visible, [data-editing]) {
+    border-color: var(--ui-ring-border);
+  }
+
+  /* The cell being edited in a DataTable: a 2px ring edge, square like the cell. */
+  &[data-editing] {
+    box-shadow: inset 0 0 0 1px var(--ui-ring-border);
+  }
+
+  &[data-invalid] {
+    border-color: var(--ui-destructive);
+  }
+
+  &[data-numeric] {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+[data-slot="select-trigger"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--ui-spacing) * 2);
+  min-width: 10rem;
+  height: calc(var(--ui-spacing) * 8);
+  padding-inline: calc(var(--ui-spacing) * 2.5);
+  border: var(--zs-edge-width) solid var(--ui-input);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font: inherit;
+  font-size: var(--ui-font-size);
+  text-align: start;
+  cursor: pointer;
+
+  &:is(:focus-visible, [data-open]) {
+    border-color: var(--ui-ring-border);
+  }
+
+  &::after {
+    content: "";
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    background: var(--ui-muted-foreground);
+    mask: var(--ui-icon-chevron) center / contain no-repeat;
+  }
+
+  &[data-open]::after {
+    rotate: 180deg;
+  }
+}
+
+[data-slot="field"] [data-slot="select-trigger"] {
+  width: 100%;
+  min-width: 0;
+}
+
+[data-slot="select-value"][data-placeholder] {
+  color: var(--ui-muted-foreground);
+}
+
+/* ---------- Popups: select, menu, popover ---------- */
+
+:is([data-slot="menu-content"], [data-slot="select-content"], [data-slot="popover-content"]) {
+  --zs-edge: var(--ui-border);
+  min-width: 10rem;
+  margin: 0;
+  padding: calc(var(--ui-spacing) * 1);
+  background: var(--ui-background);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-foreground);
+  font-size: var(--ui-font-size);
+}
+
+:is([data-slot="menu-item"], [data-slot="menu-checkbox-item"], [data-slot="select-item"], [data-slot="menu-content"] [data-slot="menu-trigger"]) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 2);
+  min-height: calc(var(--ui-spacing) * 7.5);
+  padding-inline: calc(var(--ui-spacing) * 2);
+  cursor: default;
+  user-select: none;
+
+  &[data-highlighted] {
+    background: var(--ui-muted);
+  }
+
+  &[data-disabled] {
+    opacity: 0.5;
+  }
+
+  &[data-destructive] {
+    color: var(--ui-destructive);
+  }
+
+  & > svg {
+    color: var(--ui-muted-foreground);
+  }
+
+  &[data-destructive] > svg {
+    color: inherit;
+  }
+}
+
+:is([data-slot="select-item-indicator"], [data-slot="menu-item-indicator"]) {
+  display: flex;
+  margin-inline-start: auto;
+
+  &::before {
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    background: currentColor;
+    mask: var(--ui-icon-check) center / contain no-repeat;
+  }
+
+  &[data-unchecked] {
+    visibility: hidden;
+  }
+}
+
+[data-slot="menu-shortcut"] {
+  margin-inline-start: auto;
+  color: var(--ui-muted-foreground);
+  font-family: var(--zs-font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-slot="menu-group-label"] {
+  padding: calc(var(--ui-spacing) * 1.5) calc(var(--ui-spacing) * 2) calc(var(--ui-spacing) * 1);
+  color: var(--ui-muted-foreground);
+  font-family: var(--zs-font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-slot="menu-separator"] {
+  height: 1px;
+  margin: calc(var(--ui-spacing) * 1) calc(var(--ui-spacing) * -1);
+  background: var(--ui-border);
+}
+
+/* ---------- Checkbox, switch ---------- */
+
+[data-slot="checkbox"] {
+  --zs-edge: var(--ui-input);
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  background: var(--ui-background);
+  color: var(--ui-primary-foreground);
+  cursor: pointer;
+
+  &:is([data-checked], [data-indeterminate]) {
+    --zs-edge: var(--zs-primary-border);
+    --zs-ring-inner: var(--ui-primary-foreground);
+    background: var(--ui-primary);
+  }
+
+  &[data-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+[data-slot="checkbox-indicator"] {
+  display: flex;
+
+  &::before {
+    content: "";
+    width: 0.75rem;
+    height: 0.75rem;
+    background: currentColor;
+    mask: var(--ui-icon-check) center / contain no-repeat;
+  }
+
+  &[data-indeterminate]::before {
+    mask-image: var(--ui-icon-minus);
+  }
+
+  &[data-unchecked] {
+    visibility: hidden;
+  }
+}
+
+[data-slot="switch"] {
+  --zs-edge: var(--ui-input);
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 2px;
+  background: var(--ui-muted);
+  cursor: pointer;
+
+  &[data-checked] {
+    --zs-edge: var(--zs-primary-border);
+    --zs-ring-inner: var(--ui-primary-foreground);
+    background: var(--ui-primary);
+  }
+}
+
+[data-slot="switch-thumb"] {
+  width: 0.875rem;
+  height: 0.875rem;
+  background: var(--ui-muted-foreground);
+
+  &[data-checked] {
+    margin-inline-start: auto;
+    background: var(--ui-primary-foreground);
+  }
+}
+
+:is(label, [data-slot="label"]):has(> :is([data-slot="checkbox"], [data-slot="switch"])) {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 2);
+  font-size: var(--ui-font-size);
+}
+
+/* ---------- Tabs: the selected tab is an angled tab with the bevel ---------- */
+
+[data-slot="tabs-list"] {
+  display: flex;
+  gap: 2px;
+  border-bottom: 2px solid var(--ui-border);
+}
+
+[data-slot="tabs-tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 1.5);
+  height: calc(var(--ui-spacing) * 8);
+  margin-bottom: -2px;
+  padding-inline: calc(var(--ui-spacing) * 3.5);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background-color: transparent;
+  color: var(--ui-muted-foreground);
+  font-family: var(--zs-font-display);
+  font-size: calc(var(--ui-font-size) + 0.0625rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+
+  &:hover:not([data-disabled]) {
+    color: var(--ui-foreground);
+  }
+
+  &[data-selected] {
+    border-width: 0 0 2px;
+    border-color: var(--ui-muted);
+    background-color: var(--ui-muted);
+    color: var(--ui-foreground);
+    font-weight: 700;
+  }
+}
+
+[data-slot="tabs-panel"] {
+  padding-block-start: calc(var(--ui-spacing) * 3);
+}
+
+/* ---------- Dialog ---------- */
+
+[data-slot="dialog-backdrop"] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--ui-overlay);
+}
+
+[data-slot="dialog-content"] {
+  --zs-edge: var(--ui-border);
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-spacing) * 4);
+  width: min(28rem, calc(100% - 2rem));
+  height: fit-content;
+  margin: auto;
+  padding: calc(var(--ui-spacing) * 6);
+  background: var(--ui-background);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-foreground);
+  font-size: var(--ui-font-size);
+  line-height: var(--ui-line-height);
+}
+
+[data-slot="dialog-title"] {
+  margin: 0;
+  font-family: var(--zs-font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+[data-slot="dialog-description"] {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+}
+
+/* ---------- Tooltip ---------- */
+
+[data-slot="tooltip-content"] {
+  margin: 0;
+  padding: calc(var(--ui-spacing) * 1) calc(var(--ui-spacing) * 2.5);
+  background: var(--ui-foreground);
+  color: var(--ui-background);
+  font-size: 0.75rem;
+  line-height: var(--ui-line-height);
+}
+
+/* ---------- Toast ---------- */
+
+[data-slot="toast"] {
+  --zs-edge: var(--ui-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 1) calc(var(--ui-spacing) * 3);
+  padding: calc(var(--ui-spacing) * 4);
+  background: var(--ui-background);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-foreground);
+  font-size: var(--ui-font-size);
+
+  /* The type shows as an icon in its status color, never color alone. */
+  & > svg {
+    color: var(--ui-muted-foreground);
+  }
+
+  &[data-type="success"] > svg {
+    color: var(--zs-success);
+  }
+
+  &[data-type="error"] {
+    --zs-edge: var(--ui-destructive);
+
+    & > svg {
+      color: var(--ui-destructive);
+    }
+  }
+}
+
+[data-slot="toast-title"] {
+  flex: 1 1 60%;
+  margin: 0;
+  font-weight: 600;
+}
+
+[data-slot="toast-description"] {
+  flex: 1 1 100%;
+  order: 1;
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+}
+
+[data-slot="toast-action"] {
+  height: calc(var(--ui-spacing) * 7);
+  padding-inline: calc(var(--ui-spacing) * 2.5);
+}
+
+[data-slot="toast-close"] {
+  display: inline-flex;
+  width: calc(var(--ui-spacing) * 6);
+  height: calc(var(--ui-spacing) * 6);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    margin: auto;
+    background: currentColor;
+    mask: var(--ui-icon-x) center / contain no-repeat;
+  }
+}
+
+/* ---------- Pagination ---------- */
+
+[data-slot="pagination-list"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:is([data-slot="pagination-link"], [data-slot="pagination-previous"], [data-slot="pagination-next"]) {
+  min-width: calc(var(--ui-spacing) * 8);
+  padding-inline: calc(var(--ui-spacing) * 2);
+  background-color: transparent;
+  font-variant-numeric: tabular-nums;
+
+  &:is([aria-current="page"], [data-current]) {
+    background-color: var(--ui-muted);
+    font-weight: 700;
+  }
+}
+
+[data-slot="pagination-ellipsis"] {
+  padding-inline: calc(var(--ui-spacing) * 2);
+  color: var(--ui-muted-foreground);
+}
+
+/* ---------- zsuite: Wordmark ---------- */
+
+[data-slot="zs-wordmark"] {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.04em;
+  color: var(--ui-foreground);
+  font-family: var(--zs-font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 0.78;
+  text-transform: uppercase;
+  white-space: nowrap;
+
+  & > svg {
+    width: 0.583em;
+    height: 0.7em;
+    fill: var(--ui-primary);
+  }
+
+  &[data-size="sm"] { font-size: 1.3125rem; }
+  &[data-size="lg"] { font-size: 3rem; }
+  &[data-size="xl"] { font-size: 7rem; }
+
+  /* An app that is not the current one: the Z takes the text colour. */
+  &[data-tone="muted"] {
+    color: var(--ui-muted-foreground);
+
+    & > svg { fill: currentColor; }
+  }
+}
+
+/* ---------- zsuite: Badge ---------- */
+
+[data-slot="zs-badge"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  height: max(1.125rem, calc(var(--ui-spacing) * 5.5));
+  padding-inline: calc(var(--ui-spacing) * 2.25);
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+  font-family: var(--zs-font-display);
+  font-size: calc(var(--ui-font-size) - 0.0625rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+
+  & > svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
+  }
+
+  &[data-tone="accent"] { background: var(--ui-primary); color: var(--ui-primary-foreground); font-weight: 700; }
+  &[data-tone="warning"] { background: var(--zs-warning); color: var(--zs-warning-foreground); font-weight: 700; }
+  &[data-tone="danger"] { background: var(--zs-danger-solid); color: var(--zs-danger-solid-foreground); font-weight: 700; }
+  &[data-tone="success"] { background: var(--zs-success-soft); color: var(--zs-success-soft-foreground); font-weight: 700; }
+  &[data-tone="info"] { background: var(--zs-info-soft); color: var(--zs-info-soft-foreground); font-weight: 700; }
+}
+
+/* ---------- zsuite: Card and StatTile ---------- */
+
+[data-slot="zs-card"] {
+  --zs-edge: var(--ui-border);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-spacing) * 3);
+  padding: calc(var(--ui-spacing) * 4);
+  background-color: var(--zs-surface-raised);
+  --zs-table-surface: var(--zs-surface-raised);
+}
+
+[data-slot="zs-stat"] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-spacing) * 1.5);
+  min-width: 0;
+}
+
+[data-slot="zs-stat-label"] {
+  color: var(--ui-muted-foreground);
+  font-family: var(--zs-font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-slot="zs-stat-value"] {
+  font-family: var(--zs-font-display);
+  font-size: var(--zs-stat-size);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+[data-slot="zs-stat-delta"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+
+  & > svg { width: 0.875rem; height: 0.875rem; }
+  &[data-trend="up"] { color: var(--zs-success); }
+  &[data-trend="down"] { color: var(--ui-destructive); }
+}
+
+/* ---------- zsuite: DataTable: square cells on a cut panel ---------- */
+
+[data-slot="zs-table"] {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--zs-table-surface, var(--zs-surface-raised));
+  font-size: var(--ui-font-size);
+
+  & :is(th, td) {
+    height: var(--zs-row-height);
+    padding-inline: calc(var(--ui-spacing) * 3);
+    border-bottom: var(--zs-edge-width) solid var(--ui-border);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  & th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-bottom: 2px solid var(--ui-border);
+    background: var(--zs-table-surface, var(--zs-surface-raised));
+    color: var(--ui-muted-foreground);
+    font-family: var(--zs-font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  & :is(th, td)[data-numeric] {
+    text-align: end;
+  }
+
+  & td[data-numeric] {
+    font-weight: 500;
+  }
+
+  & th[aria-sort] {
+    color: var(--ui-foreground);
+  }
+
+  & th[aria-sort] > svg {
+    width: 0.75rem;
+    height: 0.75rem;
+    margin-inline-start: 0.25rem;
+    color: var(--zs-accent-text);
+    vertical-align: -1px;
+  }
+
+  & tbody tr:hover > td:not([data-hatch]) {
+    background-color: color-mix(in oklab, var(--zs-table-surface, var(--zs-surface-raised)) 60%, var(--ui-muted));
+  }
+
+  /* Group rows: the raised step, a Slant label, totals in the display face. */
+  & tr[data-group] > td {
+    background-color: var(--ui-muted);
+    font-family: var(--zs-font-display);
+    font-size: calc(var(--ui-font-size) + 0.125rem);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  /* Selection: the tint, the checked Checkbox and an orange notch cut into the row's corner. */
+  & tr[data-selected] > td {
+    background-color: var(--zs-accent-soft);
+  }
+
+  & tr[data-selected] > td:first-child {
+    background-image: linear-gradient(var(--zs-hatch-angle), var(--zs-bevel) 0 calc(var(--zs-cut-control) * 0.7071), transparent calc(var(--zs-cut-control) * 0.7071));
+  }
+
+  & td[data-negative] {
+    color: var(--ui-destructive);
+    font-weight: 600;
+  }
+
+  & td[data-muted] {
+    color: var(--ui-muted-foreground);
+  }
+
+  & :is(th, td):has(> [data-slot="checkbox"]) {
+    width: 1rem;
+    padding-inline-end: 0;
+  }
+
+  & td:has(> [data-slot="input"][data-editing]) {
+    padding-inline: calc(var(--ui-spacing) * 1);
+  }
+
+  & td > [data-slot="input"] {
+    height: calc(var(--zs-row-height) - var(--ui-spacing) * 2);
+  }
+}
+
+/* The panel that holds a table is a Card with no padding. */
+[data-slot="zs-card"]:has(> [data-slot="zs-table"]),
+[data-slot="zs-card"]:has(> div > [data-slot="zs-table"]) {
+  padding: 0;
+  overflow-x: auto;
+}
+
+/* Compact is a spreadsheet: vertical hairlines, tighter cells. */
+[data-density="compact"] [data-slot="zs-table"] {
+  & :is(th, td) {
+    padding-inline: calc(var(--ui-spacing) * 2.5);
+    border-inline-end: var(--zs-edge-width) solid var(--ui-border);
+  }
+
+  & :is(th, td):last-child {
+    border-inline-end: 0;
+  }
+}
+
+/* ---------- zsuite: AppShell ---------- */
+
+[data-slot="zs-shell"] {
+  display: grid;
+  grid-template-columns: 14rem 1fr;
+  min-height: 100%;
+  background: var(--zs-canvas);
+}
+
+[data-density="compact"][data-slot="zs-shell"],
+[data-density="compact"] [data-slot="zs-shell"] {
+  grid-template-columns: 12.5rem 1fr;
+}
+
+[data-slot="zs-shell-sidebar"] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-spacing) * 1);
+  padding: calc(var(--ui-spacing) * 4) calc(var(--ui-spacing) * 2.5);
+  border-inline-end: var(--zs-edge-width) solid var(--ui-border);
+  background: var(--zs-sidebar);
+}
+
+[data-slot="zs-shell-brand"] {
+  display: flex;
+  align-items: flex-end;
+  padding: calc(var(--ui-spacing) * 1) calc(var(--ui-spacing) * 2) calc(var(--ui-spacing) * 4);
+}
+
+[data-slot="zs-shell-nav"] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ui-spacing) * 1);
+}
+
+[data-slot="zs-nav-item"] {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 2);
+  height: calc(var(--ui-spacing) * 8);
+  padding-inline: calc(var(--ui-spacing) * 2.5);
+  color: var(--ui-muted-foreground);
+  font-weight: 500;
+  text-decoration: none;
+
+  &:hover {
+    background-color: var(--ui-muted);
+    color: var(--ui-foreground);
+  }
+
+  /* Active: the raised fill, foreground weight 600, an orange icon and the bevel, together. */
+  &[aria-current="page"] {
+    background-color: var(--ui-muted);
+    color: var(--ui-foreground);
+    font-weight: 600;
+
+    & > svg {
+      color: var(--zs-accent-text);
+    }
+  }
+
+  & > [data-slot="zs-badge"],
+  & > [data-slot="zs-money"] {
+    margin-inline-start: auto;
+  }
+}
+
+[data-slot="zs-shell-main"] {
+  min-width: 0;
+  background: var(--zs-canvas);
+}
+
+/* The app switcher: the other zsuite apps as muted Wordmarks under the brand. */
+[data-slot="zs-app-switcher"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--ui-spacing) * 1);
+  padding: 0 calc(var(--ui-spacing) * 1) calc(var(--ui-spacing) * 3);
+}
+
+[data-slot="zs-app-link"] {
+  display: inline-flex;
+  align-items: flex-end;
+  padding: calc(var(--ui-spacing) * 1.5) calc(var(--ui-spacing) * 2);
+  text-decoration: none;
+
+  &:hover {
+    background-color: var(--ui-muted);
+  }
+
+  &[aria-current="page"] {
+    background-color: var(--ui-muted);
+  }
+}
+
+/* ---------- zsuite: Money ---------- */
+
+/* Figures: tabular, never wrapped, a minus sign for negatives. Zero reads muted, negative danger. */
+[data-slot="zs-money"] {
+  white-space: nowrap;
+
+  &[data-negative] {
+    color: var(--ui-destructive);
+    font-weight: 600;
+  }
+
+  &[data-zero] {
+    color: var(--ui-muted-foreground);
+  }
+
+  /* Hatched money gets a little room so the stripe reads around the figure. */
+  &[data-hatch] {
+    padding-inline: calc(var(--ui-spacing) * 1);
+  }
+}
+
+/* Text for screen readers only: the word behind a hatch or an icon. */
+[data-slot="zs-sr-only"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* iOS zooms into any field under 16px. */
+@media (max-width: 640px) {
+  :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where([data-slot]) {
+    transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+  }
+}

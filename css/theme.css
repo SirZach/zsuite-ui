@@ -1,0 +1,9 @@
+/*
+  The one stylesheet an app imports. It puts zsuite in the components layer so it beats
+  @ui-sdk/core/web.css while Tailwind utilities still beat zsuite. The import order an app needs is
+  in the README, section CSS.
+*/
+@import "./fonts.css" layer(components);
+@import "./tokens.css" layer(components);
+@import "./modes.css" layer(components);
+@import "./components.css" layer(components);

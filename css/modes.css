@@ -1,0 +1,39 @@
+/* Color scheme and density. Hand-written: the values come from tokens.css. */
+
+/* The color scheme follows @ui-sdk createColorScheme: data-color-scheme="system" | "light" | "dark". */
+:root,
+[data-color-scheme="system"] {
+  color-scheme: light dark;
+}
+
+[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+[data-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
+/* Density: data-density="comfortable" (the default) or "compact", on <html> or any element. */
+:root,
+[data-density="comfortable"] {
+  --ui-spacing: var(--zs-spacing-comfortable);
+  --ui-font-size: var(--zs-font-size-comfortable);
+  --zs-row-height: var(--zs-row-comfortable);
+  --zs-cut-chip: var(--zs-cut-sm);
+  --zs-cut-control: var(--zs-cut-md);
+  --zs-cut-container: var(--zs-cut-lg);
+  --zs-gutter: var(--zs-space-6);
+  --zs-stat-size: 2.5rem;
+}
+
+[data-density="compact"] {
+  --ui-spacing: var(--zs-spacing-compact);
+  --ui-font-size: var(--zs-font-size-compact);
+  --zs-row-height: var(--zs-row-compact);
+  --zs-cut-chip: var(--zs-cut-xs);
+  --zs-cut-control: var(--zs-cut-sm);
+  --zs-cut-container: var(--zs-cut-md);
+  --zs-gutter: var(--zs-space-3);
+  --zs-stat-size: 1.75rem;
+}

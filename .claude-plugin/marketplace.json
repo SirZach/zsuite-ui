@@ -1,0 +1,11 @@
+{
+  "name": "zsuite",
+  "owner": { "name": "SirZach" },
+  "plugins": [
+    {
+      "name": "zsuite",
+      "source": "./",
+      "description": "The zsuite-theme skill: apply, audit and update the zsuite Cut theme (@zsuite/ui) in znab, zbay and subplanz."
+    }
+  ]
+}
