@@ -1,0 +1,149 @@
+/*
+  Tailwind v4 bridge for @zsuite/ui. Import it after tailwindcss and @zsuite/ui/theme.css,
+  outside any layer: @theme and @utility must sit at the top level.
+
+  Colors, fonts, spacing and shadows alias the zsuite variables, so utilities follow the theme,
+  the color scheme and the density. The shadcn names (card, popover, secondary, accent) are kept
+  so existing class names keep working while an app migrates.
+*/
+
+@theme inline {
+  --color-background: var(--ui-background);
+  --color-foreground: var(--ui-foreground);
+  --color-canvas: var(--zs-canvas);
+  --color-surface: var(--zs-surface-raised);
+  --color-sidebar: var(--zs-sidebar);
+  --color-muted: var(--ui-muted);
+  --color-muted-foreground: var(--ui-muted-foreground);
+  --color-border: var(--ui-border);
+  --color-input: var(--ui-input);
+  --color-ring: var(--ui-ring);
+  --color-primary: var(--ui-primary);
+  --color-primary-foreground: var(--ui-primary-foreground);
+  --color-primary-border: var(--zs-primary-border);
+  --color-accent-text: var(--zs-accent-text);
+  --color-accent-soft: var(--zs-accent-soft);
+  --color-accent-soft-foreground: var(--zs-accent-soft-foreground);
+  --color-destructive: var(--ui-destructive);
+  --color-destructive-foreground: var(--zs-danger-solid-foreground);
+  --color-danger: var(--zs-danger-solid);
+  --color-danger-foreground: var(--zs-danger-solid-foreground);
+  --color-danger-soft: var(--zs-danger-soft);
+  --color-danger-soft-foreground: var(--zs-danger-soft-foreground);
+  --color-success: var(--zs-success);
+  --color-success-soft: var(--zs-success-soft);
+  --color-success-soft-foreground: var(--zs-success-soft-foreground);
+  --color-warning: var(--zs-warning);
+  --color-warning-foreground: var(--zs-warning-foreground);
+  --color-warning-text: var(--zs-warning-text);
+  --color-warning-soft: var(--zs-warning-soft);
+  --color-warning-soft-foreground: var(--zs-warning-soft-foreground);
+  --color-info: var(--zs-info);
+  --color-info-soft: var(--zs-info-soft);
+  --color-info-soft-foreground: var(--zs-info-soft-foreground);
+  --color-chart-1: var(--zs-chart-1);
+  --color-chart-2: var(--zs-chart-2);
+  --color-chart-3: var(--zs-chart-3);
+  --color-chart-4: var(--zs-chart-4);
+  --color-chart-5: var(--zs-chart-5);
+
+  --color-card: var(--zs-surface-raised);
+  --color-card-foreground: var(--ui-foreground);
+  --color-popover: var(--ui-background);
+  --color-popover-foreground: var(--ui-foreground);
+  --color-secondary: var(--ui-muted);
+  --color-secondary-foreground: var(--ui-foreground);
+  --color-accent: var(--ui-muted);
+  --color-accent-foreground: var(--ui-foreground);
+
+  --font-sans: var(--zs-font-sans);
+  --font-display: var(--zs-font-display);
+  --font-mono: var(--zs-font-mono);
+
+  --spacing-unit: var(--ui-spacing);
+  --spacing-control: calc(var(--ui-spacing) * 8);
+  --spacing-row: var(--zs-row-height);
+  --spacing-gutter: var(--zs-gutter);
+
+  --shadow-float: var(--ui-shadow);
+}
+
+/* dark: follows data-color-scheme, and the OS while the scheme is system or unset. */
+@custom-variant dark {
+  &:where([data-color-scheme="dark"], [data-color-scheme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:where(
+      [data-color-scheme="system"],
+      [data-color-scheme="system"] *,
+      :root:not([data-color-scheme]),
+      :root:not([data-color-scheme]) *
+    ) {
+      @slot;
+    }
+  }
+}
+
+/*
+  The cut. components.css draws it on any element with a cut-* class (or data-cut), so put a
+  base cut-* class on the element; a variant such as md:cut-lg then changes its size.
+*/
+@utility cut-xs {
+  --zs-cut: var(--zs-cut-xs);
+}
+
+@utility cut-sm {
+  --zs-cut: var(--zs-cut-sm);
+}
+
+@utility cut-md {
+  --zs-cut: var(--zs-cut-md);
+}
+
+@utility cut-lg {
+  --zs-cut: var(--zs-cut-lg);
+}
+
+@utility cut-chip {
+  --zs-cut: var(--zs-cut-chip);
+}
+
+@utility cut-control {
+  --zs-cut: var(--zs-cut-control);
+}
+
+@utility cut-container {
+  --zs-cut: var(--zs-cut-container);
+}
+
+/* An edge on a cut element: the hairline border color. */
+@utility cut-edge {
+  --zs-edge: var(--ui-border);
+}
+
+/* The hatch means money that is not real yet. Never decoration. */
+@utility hatch-pending {
+  background-image: repeating-linear-gradient(
+    var(--zs-hatch-angle),
+    var(--zs-hatch) 0 var(--zs-hatch-stripe),
+    transparent var(--zs-hatch-stripe) var(--zs-hatch-pitch)
+  );
+}
+
+@utility hatch-unfunded {
+  background-image: repeating-linear-gradient(
+    var(--zs-hatch-angle),
+    var(--zs-hatch) 0 var(--zs-hatch-stripe),
+    transparent var(--zs-hatch-stripe) var(--zs-hatch-pitch)
+  );
+}
+
+@utility hatch-overspent {
+  background-image: repeating-linear-gradient(
+    var(--zs-hatch-angle),
+    var(--zs-hatch-danger) 0 var(--zs-hatch-stripe),
+    transparent var(--zs-hatch-stripe) var(--zs-hatch-pitch)
+  );
+}

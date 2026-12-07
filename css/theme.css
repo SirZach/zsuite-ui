@@ -1,0 +1,14 @@
+/*
+  The one stylesheet an app imports. It puts zsuite in the components layer, after
+  @ui-sdk/core/web.css (components.ui-sdk), so zsuite wins over web.css while Tailwind
+  utilities still win over zsuite. Import it after tailwindcss and web.css:
+
+    @import "@ui-sdk/core/layer.css";
+    @import "tailwindcss";
+    @import "@ui-sdk/core/web.css" layer(components);
+    @import "@zsuite/ui/theme.css";
+    @import "@zsuite/ui/tailwind.css";
+*/
+@import "./fonts.css" layer(components);
+@import "./tokens.css" layer(components);
+@import "./components.css" layer(components);
