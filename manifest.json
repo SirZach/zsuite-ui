@@ -109,7 +109,7 @@
       "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
       "regex": "(?<![\\w-])(?:[\\w-]+:)*rounded(?:-(?!none(?![\\w-]))[\\w\\[\\]().%-]+)?(?![\\w-])",
       "message": "Rounded corners. The Cut has no radius: parts are chamfered or square.",
-      "fix": "Drop it. Buttons, cards and badges are cut by the theme; for other elements add cut-sm, cut-md or cut-lg."
+      "fix": "Drop it. Buttons, cards and badges are cut by the theme; for other elements add data-cut=\"sm\", \"md\" or \"lg\"."
     },
     {
       "id": "font-family-override",

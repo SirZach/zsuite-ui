@@ -19,7 +19,9 @@ function App() {
         <StatTile label="Drafts" value="14" accent />
         <Badge tone="warning">needs photos</Badge>
         <Money value={-62.48} state="overspent" />
-        <div className="cut-md cut-edge bg-surface p-4 text-muted-foreground">Pending payout</div>
+        <div data-cut="md" data-hatch="pending" className="bg-surface p-4 text-muted-foreground">
+          Pending payout
+        </div>
       </div>
     </AppShell>
   );

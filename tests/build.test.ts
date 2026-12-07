@@ -61,8 +61,13 @@ describe("the app CSS snippet", () => {
 
   test("generates the bridge utilities the fixture uses", () => {
     expect(css).toMatch(/\.bg-surface\s*\{[^}]*var\(--zs-surface-raised\)/);
-    expect(css).toMatch(/\.cut-edge\s*\{[^}]*--zs-edge:\s*var\(--ui-border\)/);
     expect(css).toMatch(/\.p-gutter\s*\{[^}]*var\(--zs-gutter\)/);
+  });
+
+  test("flattens the nested cut rules for both corner-shape branches", () => {
+    expect(css).toMatch(/@supports \(corner-shape:\s*bevel\)\s*\{[^}]*\[data-cut\]/);
+    expect(css).toMatch(/@supports not \(corner-shape:\s*bevel\)\s*\{[^}]*\[data-cut\][^{]*\{[^}]*clip-path/);
+    expect(css).not.toMatch(/[{};]\s*&/);
   });
 
   test("bundles the React components from @zsuite/ui/react", () => {

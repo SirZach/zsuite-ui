@@ -67,7 +67,7 @@ Everything else comes from `@ui-sdk/react`, styled by the theme. Router links ca
 ## The Cut
 
 - Corners are cut at 45 degrees (top left, bottom right), never rounded. Fields, table cells and
-  the shell frame stay square. Put `cut-sm`, `cut-md` or `cut-lg` on anything else you want cut.
+  the shell frame stay square. Cut anything else with `data-cut="sm | md | lg"`.
 - One accent, orange `#f97316`: one solid button per view, checked controls, the bevel on the
   current item, focus rings. Orange fills carry dark text.
 - Hatching means money that is not real yet, nothing else: `data-hatch="pending | unfunded | overspent"`

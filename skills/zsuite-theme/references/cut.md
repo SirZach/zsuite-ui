@@ -13,8 +13,8 @@ values below are from v0.1.0 and are given for orientation only.
 - Sizes: `--zs-cut-xs` 3px, `sm` 5px, `md` 8px, `lg` 14px. The role tokens `--zs-cut-chip`,
   `-control` and `-container` follow the density: sm, md and lg in comfortable, xs, sm and md in
   compact.
-- Utilities: `cut-xs`, `cut-sm`, `cut-md`, `cut-lg`, `cut-chip`, `cut-control`, `cut-container`,
-  and `cut-edge` for a hairline border on a cut element.
+- Any other element: `data-cut="xs | sm | md | lg | chip | control | container"`. Set `--zs-edge`
+  (for example to `var(--ui-border)`) to give it a hairline edge.
 - Bevel: a 3px orange line inside the top-left cut of the current item (active nav item, selected
   tab, one headline card), plus the notch on a selected table row.
 - Focus: a 2px ring that follows the cut. It uses `corner-shape: bevel` where the browser supports
@@ -43,8 +43,7 @@ values below are from v0.1.0 and are given for orientation only.
 
 - Diagonal stripes mean money that is not real yet, and nothing else: `pending`, `unfunded` or
   `overspent`.
-- Use `data-hatch="pending | unfunded | overspent"`, the `hatch-*` utilities, or
-  `<Money state="...">`.
+- Use `data-hatch="pending | unfunded | overspent"` or `<Money state="...">`.
 - The hatch is kept low contrast so text on it still passes 4.5:1. Do not hatch grey group rows,
   and do not use it for emphasis or empty states.
 
