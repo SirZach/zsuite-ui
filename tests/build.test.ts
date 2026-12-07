@@ -9,6 +9,7 @@ import { stageFixture } from "./stage.ts";
 
 let css = "";
 let assets: string[] = [];
+let js = "";
 
 beforeAll(async () => {
   const dir = stageFixture("applied-app");
@@ -23,6 +24,8 @@ beforeAll(async () => {
   const cssFile = assets.find((f) => f.endsWith(".css"));
   if (!cssFile) throw new Error("no css emitted");
   css = readFileSync(join(dir, "dist/assets", cssFile), "utf8");
+  const jsFile = assets.find((f) => f.startsWith("index-") && f.endsWith(".js"));
+  js = jsFile ? readFileSync(join(dir, "dist/assets", jsFile), "utf8") : "";
 }, 60_000);
 
 describe("the app CSS snippet", () => {
@@ -60,5 +63,10 @@ describe("the app CSS snippet", () => {
     expect(css).toMatch(/\.bg-surface\s*\{[^}]*var\(--zs-surface-raised\)/);
     expect(css).toMatch(/\.cut-edge\s*\{[^}]*--zs-edge:\s*var\(--ui-border\)/);
     expect(css).toMatch(/\.p-gutter\s*\{[^}]*var\(--zs-gutter\)/);
+  });
+
+  test("bundles the React components from @zsuite/ui/react", () => {
+    expect(js).toContain("zs-wordmark");
+    expect(js).toContain("zs-app-link");
   });
 });
