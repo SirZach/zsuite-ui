@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AuditResult, audit } from "../bin/zsuite-ui.ts";
 import manifest from "../manifest.json";
@@ -43,19 +43,28 @@ describe("manifest", () => {
   });
 
   const SAMPLES: Record<string, { bad: string[]; good: string[] }> = {
-    "hardcoded-color-css": { bad: ["color: #0654ba;", "background: rgb(0 0 0);"], good: ["color: var(--zs-accent-text);"] },
+    "hardcoded-color-css": {
+      bad: ["color: #0654ba;", "background: rgb(0 0 0);", "color: #abcd;", "fill: #0654ba80;"],
+      good: ["color: var(--zs-accent-text);", "#add-button { display: none; }", "#12345 {}", "#face-id {}"],
+    },
     "tailwind-palette-class": {
       bad: ['className="bg-slate-900"', 'className="hover:text-white"', 'className="border-red-500/50"'],
       good: ['className="bg-surface text-muted-foreground border-border"'],
     },
     "tailwind-arbitrary-color": { bad: ['className="bg-[#0654ba]"'], good: ['className="w-[42px] bg-(--zs-canvas)"'] },
-    "rounded-class": { bad: ['className="rounded"', 'className="md:rounded-lg"'], good: ['className="rounded-none"'] },
+    "rounded-class": {
+      bad: ['className="rounded"', 'className="md:rounded-lg"', "  @apply px-2 rounded-md;", 'cn("px-2 rounded-md", x)', "class='p-1 rounded-full'"],
+      good: ['className="rounded-none"', "const rounded = true;", "<p>The rounded look is gone</p>", "isRounded(corner)"],
+    },
     "legacy-theme-colors": { bad: ["  --color-accent: #0654ba;"], good: ["  --color-brand: var(--zs-accent-text);"] },
     "outline-none-without-focus": {
       bad: ['className="outline-none"', "  outline: none;"],
       good: ['className="outline-none focus-visible:ring-2"'],
     },
-    "font-family-override": { bad: ["  font-family: Inter;", "style={{ fontFamily: 'x' }}"], good: ["  font-family: var(--zs-font-sans);"] },
+    "font-family-override": {
+      bad: ["  font-family: Inter;", "style={{ fontFamily: 'x' }}", 'className="font-[Inter]"'],
+      good: ["  font-family: var(--zs-font-sans);", 'className="font-[600]"'],
+    },
   };
 
   test.each(manifest.forbiddenPatterns.map((p) => [p.id, p] as const))("%s compiles and matches its samples", (id, pattern) => {
@@ -116,6 +125,38 @@ describe("audit of an app that applies the theme", () => {
   });
 });
 
+describe("what the patterns skip", () => {
+  const CSS = `.a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ui-ring);
+}
+.b {
+  &:focus-visible {
+    outline: none;
+  }
+}
+* { outline: none }
+/*
+  outline: none here is prose, and so is #0654ba
+*/
+.c { outline: none; }
+`;
+  let result: AuditResult;
+  beforeAll(() => {
+    const dir = stageFixture("applied-app", { icons: ZBAY_ICONS });
+    writeFileSync(join(dir, "src/focus.css"), CSS);
+    result = audit(dir);
+  });
+
+  test("outline: none inside a focus-visible rule, even across lines and nesting", () => {
+    expect(where(result, "outline-none-without-focus")).toEqual(["src/focus.css:10 outline: none", "src/focus.css:14 outline: none"]);
+  });
+
+  test("block comments, while still checking lines that start with *", () => {
+    expect(where(result, "hardcoded-color-css")).toEqual([]);
+  });
+});
+
 describe("audit of a legacy app (shadcn on base-ui, plus an @theme palette)", () => {
   let dir = "";
   let result: AuditResult;
@@ -163,6 +204,12 @@ describe("audit of a legacy app (shadcn on base-ui, plus an @theme palette)", ()
     expect(where(result, "outline-none-without-focus")).toEqual(["apps/web/src/components/ui/button.tsx:5 outline-none"]);
     expect(where(result, "legacy-dark-class")).toHaveLength(2);
     expect(where(result, "legacy-shadcn-tokens")).toContain("apps/web/src/styles/globals.css:20 hsl(var(--");
+  });
+
+  test("leaves the .dark class to legacy-dark-class", () => {
+    const root = result.findings.filter((f) => f.check === "root-attributes").map((f) => f.message);
+    expect(root.some((m) => m.includes("dark"))).toBe(false);
+    expect(root).toHaveLength(2);
   });
 
   test("checks the imported stylesheet and counts legacy UI imports", () => {

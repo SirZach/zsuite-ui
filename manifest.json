@@ -75,7 +75,7 @@
       "id": "hardcoded-color-css",
       "severity": "fail",
       "globs": ["**/*.css"],
-      "regex": "#[0-9a-fA-F]{3,8}\\b|\\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\\(\\s*[\\d.]",
+      "regex": "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\\w-])|\\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\\(\\s*[\\d.]",
       "message": "A color literal in app CSS. Colors come from the theme so both schemes and every app stay in step.",
       "fix": "Use var(--ui-*) or var(--zs-*), or a theme utility such as bg-surface or text-muted-foreground."
     },
@@ -83,7 +83,7 @@
       "id": "hardcoded-color-ts",
       "severity": "warn",
       "globs": ["**/*.{ts,tsx,js,jsx}"],
-      "regex": "[\"'`]#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}(?:[0-9a-fA-F]{2})?)?[\"'`]|\\b(?:rgba?|hsla?|oklch)\\(\\s*\\d",
+      "regex": "[\"'`]#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})[\"'`]|\\b(?:rgba?|hsla?|oklch)\\(\\s*\\d",
       "message": "A color literal in code, often a chart or inline style.",
       "fix": "Read the token instead: var(--zs-chart-1) in styles, or getComputedStyle(el).getPropertyValue(\"--zs-chart-1\") for canvas charts."
     },
@@ -107,15 +107,15 @@
       "id": "rounded-class",
       "severity": "warn",
       "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
-      "regex": "(?<![\\w-])(?:[\\w-]+:)*rounded(?:-(?!none(?![\\w-]))[\\w\\[\\]().%-]+)?(?![\\w-])",
-      "message": "Rounded corners. The Cut has no radius: parts are chamfered or square.",
+      "regex": "(?<=(?:\\bclass(?:Name)?\\s*=\\s*\\{?\\s*|\\b(?:cn|cva|clsx|twMerge|twJoin)\\(\\s*)[\"'`][^\"'`]*|@apply\\s[^;]*)(?<![\\w-])((?:[\\w-]+:)*rounded(?:-(?!none(?![\\w-]))[\\w\\[\\]().%/-]+)?)(?![\\w-])",
+      "message": "Rounded corners in a class list. The Cut has no radius: parts are chamfered or square.",
       "fix": "Drop it. Buttons, cards and badges are cut by the theme; for other elements add data-cut=\"sm\", \"md\" or \"lg\"."
     },
     {
       "id": "font-family-override",
       "severity": "warn",
       "globs": ["**/*.{css,ts,tsx,js,jsx}"],
-      "regex": "font-family\\s*:(?!\\s*(?:var\\(--|inherit|initial|unset))|fontFamily\\s*:|(?<![\\w-])font-\\[[\"'\\w]",
+      "regex": "font-family\\s*:(?!\\s*(?:var\\(--|inherit|initial|unset))|fontFamily\\s*:|(?<![\\w-])font-\\[(?!\\d)",
       "message": "A font family override. zsuite sets Barlow and Barlow Condensed.",
       "fix": "Use font-sans, font-display or font-mono."
     },
@@ -148,7 +148,8 @@
       "severity": "fail",
       "globs": ["**/*.{ts,tsx,js,jsx,html,css}"],
       "regex": "^(?!.*focus-visible).*?((?<![\\w-])outline-none(?![\\w-])|outline\\s*:\\s*(?:none|0)\\b)",
-      "message": "The focus outline removed with no focus-visible style on the same line.",
+      "skipInSelector": "focus-visible",
+      "message": "The focus outline removed with no focus-visible style on the same line or in the rule's selector.",
       "fix": "Drop it: the theme draws a 2px ring that follows the cut. If you replace it, add a focus-visible style alongside."
     },
     {

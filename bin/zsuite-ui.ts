@@ -57,7 +57,9 @@ interface Context {
 
 const packageRoot = join(import.meta.dir, "..");
 const RANK: Record<Status, number> = { pass: 0, warn: 1, fail: 2 };
-const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
+const LINE_COMMENT = /^\s*\/\//;
+/** Block comments blanked to spaces, so line numbers and offsets still match. */
+const blankComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
 
 const worst = (issues: Issue[]): Status =>
   issues.reduce<Status>((a, { severity }) => (RANK[severity] > RANK[a] ? severity : a), "pass");
@@ -243,9 +245,6 @@ function checkRootAttributes(ctx: Context): Outcome {
   if (scheme !== undefined && !schemes.includes(scheme)) {
     issues.push({ severity: "fail", file, message: `data-color-scheme="${scheme}" is not one of ${schemes.join(", ")}.` });
   }
-  if (/\bdark\b/.test(html.class ?? "")) {
-    issues.push({ severity: "warn", file, message: `<html class="${html.class}"> forces dark through a class; use data-color-scheme.` });
-  }
   const usesColorScheme = ctx.files.some((f) => /\.[jt]sx?$/.test(f) && ctx.read(f).includes("createColorScheme"));
   if (scheme === undefined && !usesColorScheme) {
     issues.push({ severity: "warn", file, message: "No data-color-scheme and no createColorScheme: the app can only follow the OS." });
@@ -291,16 +290,36 @@ function checkFavicon(ctx: Context): Outcome {
   return { issues, summary: `${issues.length} icon problem(s)`, pass };
 }
 
+/** The selectors of the CSS blocks open at `offset`, outermost first. */
+function selectorsAt(css: string, offset: number): string[] {
+  const open: string[] = [];
+  let start = 0;
+  for (let i = 0; i < offset; i++) {
+    const c = css[i];
+    if (c === "{") open.push(css.slice(start, i));
+    else if (c === "}") open.pop();
+    if (c === "{" || c === "}" || c === ";") start = i + 1;
+  }
+  return open;
+}
+
 /** One forbidden pattern, with file:line for every match. */
 function checkPattern(ctx: Context, pattern: Pattern): Outcome {
   const regex = new RegExp(pattern.regex, "g");
   const globs = pattern.globs.map((g) => new Bun.Glob(g));
+  const skip = "skipInSelector" in pattern ? pattern.skipInSelector : null;
   const issues: Issue[] = [];
   const modules = new Set<string>();
   for (const file of ctx.files.filter((f) => globs.some((g) => g.match(f)))) {
-    ctx.read(file).split("\n").forEach((text, i) => {
-      if (COMMENT_LINE.test(text)) return;
-      for (const match of text.matchAll(regex)) {
+    const text = blankComments(ctx.read(file));
+    const isCss = file.endsWith(".css");
+    let lineStart = 0;
+    text.split("\n").forEach((line, i) => {
+      const at = lineStart;
+      lineStart += line.length + 1;
+      if (LINE_COMMENT.test(line)) return;
+      for (const match of line.matchAll(regex)) {
+        if (skip && isCss && selectorsAt(text, at + (match.index ?? 0)).some((s) => s.includes(skip))) continue;
         if ("count" in pattern && match[1]) modules.add(match[1]);
         const shown = (match[1] ?? match[0]).trim().slice(0, 80);
         issues.push({ severity: pattern.severity as Severity, file: ctx.where(file), line: i + 1, match: shown, message: pattern.message });
