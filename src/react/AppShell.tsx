@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Wordmark } from "./Wordmark.tsx";
+import { Wordmark } from "./Wordmark";
 
 export type Density = "compact" | "comfortable";
 

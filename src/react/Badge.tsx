@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { DangerIcon, InfoIcon, SuccessIcon, WarningIcon } from "./icons.tsx";
+import { DangerIcon, InfoIcon, SuccessIcon, WarningIcon } from "./icons";
 
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
 

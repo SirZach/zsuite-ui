@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { TrendDownIcon, TrendUpIcon } from "./icons.tsx";
+import { TrendDownIcon, TrendUpIcon } from "./icons";
 
 export interface StatTileProps {
   label: ReactNode;
