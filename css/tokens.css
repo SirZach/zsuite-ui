@@ -1,19 +1,5 @@
 /* @zsuite/ui tokens. Generated from tokens.json by scripts/build-tokens.ts: do not edit. */
 
-/* Color scheme follows @ui-sdk createColorScheme: data-color-scheme="system" | "light" | "dark". */
-:root,
-[data-color-scheme="system"] {
-  color-scheme: light dark;
-}
-
-[data-color-scheme="light"] {
-  color-scheme: light;
-}
-
-[data-color-scheme="dark"] {
-  color-scheme: dark;
-}
-
 :root,
 [data-color-scheme] {
   --zs-canvas: light-dark(#eef1f5, #020817);
@@ -58,7 +44,9 @@
   --zs-chart-3: light-dark(#00b894, #00a888);
   --zs-chart-4: light-dark(#6a4ce2, #9887ef);
   --zs-chart-5: light-dark(#ee7fac, #e24d8b);
-  --ui-shadow: 0 1px 2px light-dark(rgba(2, 8, 23, 0.06), rgba(0, 0, 0, 0.5)), 0 8px 24px -8px light-dark(rgba(2, 8, 23, 0.18), rgba(0, 0, 0, 0.7));
+  --zs-shadow-near: light-dark(rgba(2, 8, 23, 0.06), rgba(0, 0, 0, 0.5));
+  --zs-shadow-far: light-dark(rgba(2, 8, 23, 0.18), rgba(0, 0, 0, 0.7));
+  --ui-shadow: 0 1px 2px var(--zs-shadow-near), 0 8px 24px -8px var(--zs-shadow-far);
 }
 
 :root {
@@ -91,107 +79,4 @@
   --zs-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --ui-font-sans: var(--zs-font-sans);
   --ui-font-mono: var(--zs-font-mono);
-}
-
-:root,
-[data-density="comfortable"] {
-  --ui-spacing: var(--zs-spacing-comfortable);
-  --ui-font-size: var(--zs-font-size-comfortable);
-  --zs-row-height: var(--zs-row-comfortable);
-  --zs-cut-chip: var(--zs-cut-sm);
-  --zs-cut-control: var(--zs-cut-md);
-  --zs-cut-container: var(--zs-cut-lg);
-  --zs-gutter: var(--zs-space-6);
-  --zs-stat-size: 2.5rem;
-}
-
-[data-density="compact"] {
-  --ui-spacing: var(--zs-spacing-compact);
-  --ui-font-size: var(--zs-font-size-compact);
-  --zs-row-height: var(--zs-row-compact);
-  --zs-cut-chip: var(--zs-cut-xs);
-  --zs-cut-control: var(--zs-cut-sm);
-  --zs-cut-container: var(--zs-cut-md);
-  --zs-gutter: var(--zs-space-3);
-  --zs-stat-size: 1.75rem;
-}
-
-/* Text styles. Display styles are uppercased by CSS: write the words in sentence case. */
-.zs-display {
-  font-family: var(--zs-font-display);
-  font-size: 36px;
-  line-height: 38px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-.zs-title {
-  font-family: var(--zs-font-display);
-  font-size: 28px;
-  line-height: 30px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-.zs-stat {
-  font-family: var(--zs-font-display);
-  font-size: 40px;
-  line-height: 40px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-}
-.zs-heading {
-  font-family: var(--zs-font-display);
-  font-size: 16px;
-  line-height: 20px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.zs-action {
-  font-family: var(--zs-font-display);
-  font-size: 15px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.zs-label {
-  font-family: var(--zs-font-display);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.zs-body {
-  font-family: var(--zs-font-sans);
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 400;
-}
-.zs-body-compact {
-  font-family: var(--zs-font-sans);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 400;
-}
-.zs-amount {
-  font-family: var(--zs-font-sans);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-}
-.zs-caption {
-  font-family: var(--zs-font-sans);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
-}
-.zs-mono {
-  font-family: var(--zs-font-mono);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
 }

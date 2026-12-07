@@ -11,4 +11,5 @@
 */
 @import "./fonts.css" layer(components);
 @import "./tokens.css" layer(components);
+@import "./modes.css" layer(components);
 @import "./components.css" layer(components);

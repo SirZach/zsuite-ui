@@ -14,7 +14,7 @@ function App() {
       }
     >
       <div className="flex flex-col gap-gutter p-gutter">
-        <h1 className="zs-display">Listing drafts</h1>
+        <h1 className="font-display text-4xl uppercase">Listing drafts</h1>
         <Button data-variant="solid">New draft</Button>
         <StatTile label="Drafts" value="14" accent />
         <Badge tone="warning">needs photos</Badge>

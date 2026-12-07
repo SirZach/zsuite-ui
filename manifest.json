@@ -117,7 +117,7 @@
       "globs": ["**/*.{css,ts,tsx,js,jsx}"],
       "regex": "font-family\\s*:(?!\\s*(?:var\\(--|inherit|initial|unset))|fontFamily\\s*:|(?<![\\w-])font-\\[[\"'\\w]",
       "message": "A font family override. zsuite sets Barlow and Barlow Condensed.",
-      "fix": "Use font-sans, font-display or font-mono, or a text style class such as zs-title."
+      "fix": "Use font-sans, font-display or font-mono."
     },
     {
       "id": "legacy-shadcn-tokens",

@@ -41,7 +41,7 @@ body {
 }
 
 /* Every figure lines up. */
-:where(table, [data-numeric], .zs-stat, .zs-amount, [data-slot="zs-stat-value"], [data-slot="zs-money"]) {
+:where(table, [data-numeric], [data-slot="zs-stat-value"], [data-slot="zs-money"]) {
   font-variant-numeric: tabular-nums;
 }
 
@@ -1181,8 +1181,7 @@ svg[data-icon] {
   }
 
   & > [data-slot="zs-badge"],
-  & > [data-slot="zs-money"],
-  & > .zs-amount {
+  & > [data-slot="zs-money"] {
     margin-inline-start: auto;
   }
 }
