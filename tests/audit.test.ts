@@ -25,6 +25,15 @@ describe("manifest", () => {
     }
   });
 
+  test("the README and theme.css document the manifest's import order", async () => {
+    const snippet = manifest.cssImports
+      .map((i) => `@import "${i.specifier}"${"layer" in i ? ` layer(${i.layer})` : ""};`)
+      .join("\n");
+    expect(await Bun.file(join(repoRoot, "README.md")).text()).toContain(snippet);
+    const header = (await Bun.file(join(repoRoot, "css/theme.css")).text()).replace(/\n {4}/g, "\n");
+    expect(header).toContain(snippet);
+  });
+
   test("names icons that ship in assets/icons", async () => {
     for (const app of Object.values(manifest.apps)) {
       for (const icon of Object.values(app.icons ?? {})) {
