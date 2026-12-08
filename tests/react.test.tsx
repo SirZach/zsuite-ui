@@ -163,6 +163,85 @@ describe("AppShell", () => {
     expect(sidebar.querySelector('[data-slot="zs-shell-footer"]')?.textContent).toBe("Switch user");
   });
 
+  describe("the rail", () => {
+    const nav = (
+      <>
+        <a data-slot="zs-nav-item" href="#budget" aria-current="page">
+          <svg aria-hidden="true" />
+          Budget
+        </a>
+        <div data-slot="zs-nav-group">Budget accounts</div>
+      </>
+    );
+    const shell = (container: HTMLElement) => container.querySelector('[data-slot="zs-shell"]')!;
+    const toggle = () => screen.getByRole("button", { name: /sidebar$/ });
+
+    test("starts expanded and the toggle collapses and expands it", () => {
+      const { container } = render(<AppShell app="znab" nav={nav}><p>grid</p></AppShell>);
+      expect(shell(container).hasAttribute("data-collapsed")).toBe(false);
+      expect(toggle().getAttribute("aria-label")).toBe("Collapse sidebar");
+      expect(toggle().getAttribute("aria-expanded")).toBe("true");
+      const sidebar = container.querySelector('aside[data-slot="zs-shell-sidebar"]')!;
+      expect(toggle().getAttribute("aria-controls")).toBe(sidebar.id);
+      expect(toggle().getAttribute("data-variant")).toBe("ghost");
+      expect(toggle().closest('[data-slot="zs-shell-brand"]')).not.toBeNull();
+
+      fireEvent.click(toggle());
+      expect(shell(container).hasAttribute("data-collapsed")).toBe(true);
+      expect(toggle().getAttribute("aria-label")).toBe("Expand sidebar");
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+
+      fireEvent.click(toggle());
+      expect(shell(container).hasAttribute("data-collapsed")).toBe(false);
+    });
+
+    test("defaultCollapsed starts it collapsed", () => {
+      const { container } = render(<AppShell app="znab" nav={nav} defaultCollapsed><p>grid</p></AppShell>);
+      expect(shell(container).hasAttribute("data-collapsed")).toBe(true);
+      expect(toggle().getAttribute("aria-label")).toBe("Expand sidebar");
+    });
+
+    test("follows collapsed and reports changes through onCollapsedChange", () => {
+      const changes: boolean[] = [];
+      const { container, rerender } = render(
+        <AppShell app="znab" nav={nav} collapsed={false} onCollapsedChange={(next) => changes.push(next)}>
+          <p>grid</p>
+        </AppShell>,
+      );
+      fireEvent.click(toggle());
+      expect(changes).toEqual([true]);
+      expect(shell(container).hasAttribute("data-collapsed")).toBe(false);
+
+      rerender(
+        <AppShell app="znab" nav={nav} collapsed onCollapsedChange={(next) => changes.push(next)}>
+          <p>grid</p>
+        </AppShell>,
+      );
+      expect(shell(container).hasAttribute("data-collapsed")).toBe(true);
+      fireEvent.click(toggle());
+      expect(changes).toEqual([true, false]);
+    });
+
+    test("keeps nav text as the accessible name, header and footer in the DOM for the CSS to hide", () => {
+      const { container } = render(
+        <AppShell app="znab" nav={nav} header={<span>Household</span>} footer={<span>Install app</span>} defaultCollapsed>
+          <p>grid</p>
+        </AppShell>,
+      );
+      expect(screen.getByRole("link", { name: "Budget" }).getAttribute("aria-current")).toBe("page");
+      const sidebar = container.querySelector('aside[data-slot="zs-shell-sidebar"]')!;
+      expect(sidebar.querySelector('[data-slot="zs-shell-header"]')?.textContent).toBe("Household");
+      expect(sidebar.querySelector('[data-slot="zs-shell-footer"]')?.textContent).toBe("Install app");
+    });
+
+    test("the drawer copy of the sidebar has no toggle", async () => {
+      render(<AppShell app="znab" nav={nav}><p>grid</p></AppShell>);
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      const drawer = await screen.findByRole("dialog", { name: "Menu" });
+      expect(within(drawer).queryByRole("button", { name: /sidebar$/ })).toBeNull();
+    });
+  });
+
   describe("the mobile menu", () => {
     const nav = (
       <>

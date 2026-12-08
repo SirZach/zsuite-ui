@@ -72,6 +72,15 @@ element, not `window`. `header` sits under the brand, `footer` is pinned to the 
 a top bar with a Menu button replaces the sidebar and opens its content in a drawer from the start
 edge; a click on a `zs-nav-item` closes it. Pass `navOpen` and `onNavOpenChange` to control it.
 
+The sidebar is 16rem wide, 18rem in compact (rem follows the density's font size); set
+`--zs-shell-sidebar-width` to change it. From 48rem a toggle in the brand row minimizes it to a rail
+(`--zs-shell-rail-width`) and sets `data-collapsed` on `zs-shell`. It is uncontrolled unless you pass
+`collapsed` and `onCollapsedChange`; `defaultCollapsed` sets the start, e.g.
+`defaultCollapsed={matchMedia("(width < 64rem)").matches}` for tablets. Saving the choice is up to the
+app. The rail shows the brand's Z and each nav item's leading icon, with its text kept as the
+accessible name, so give every item an icon. In the nav only direct `zs-nav-item` children and
+elements marked `data-rail` stay; groups, labels, the switcher, header and footer hide.
+
 ## The Cut
 
 Corners cut at 45 degrees, one orange accent, hatching only for money that is not real yet, Barlow

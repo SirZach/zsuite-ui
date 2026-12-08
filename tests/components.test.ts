@@ -70,3 +70,30 @@ describe("zsuite parts in components.css", () => {
     expect([...styled].filter((slot) => !used.includes(`"${slot}"`))).toEqual([]);
   });
 });
+
+describe("AppShell in components.css", () => {
+  test("sizes the sidebar and rail from overridable variables, 16rem wide by default and 18rem in compact", () => {
+    expect(css).toContain("var(--zs-shell-sidebar-width, 16rem)");
+    expect(css).toContain("var(--zs-shell-sidebar-width, 18rem)");
+    expect(css).toContain("var(--zs-shell-rail-width,");
+    expect(css).not.toMatch(/grid-template-columns: 12\.5rem/);
+  });
+
+  test("hides the header, footer, switcher and non-item nav content in the rail, desktop widths only", () => {
+    const rail = [...css.matchAll(/\[data-collapsed\]/g)].map((m) => m.index ?? 0);
+    expect(rail.length).toBeGreaterThan(0);
+    const media = css.lastIndexOf("@media (width >= 48rem)", rail[0]);
+    expect(media).toBeGreaterThan(-1);
+    const block = css.slice(media, css.indexOf("\n}\n", media));
+    for (const slot of ["zs-shell-header", "zs-shell-footer", "zs-app-switcher"]) expect(block).toContain(slot);
+    expect(block).toContain('[data-slot="zs-shell-nav"] > :not([data-slot="zs-nav-item"], [data-rail])');
+    expect(block).toContain("display: none !important");
+  });
+
+  test("animates the rail only without reduced motion", () => {
+    const at = css.indexOf("transition: grid-template-columns");
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(css.lastIndexOf("@media", at), at)).toStartWith("@media (prefers-reduced-motion: no-preference)");
+  });
+});
+

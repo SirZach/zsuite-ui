@@ -60,3 +60,19 @@ export const MenuIcon = () => (
     <path d="M4 18h16" />
   </Icon>
 );
+
+export const SidebarCollapseIcon = () => (
+  <Icon>
+    <path d="M3 3h18v18H3z" />
+    <path d="M9 3v18" />
+    <path d="m16 15-3-3 3-3" />
+  </Icon>
+);
+
+export const SidebarExpandIcon = () => (
+  <Icon>
+    <path d="M3 3h18v18H3z" />
+    <path d="M9 3v18" />
+    <path d="m14 9 3 3-3 3" />
+  </Icon>
+);
