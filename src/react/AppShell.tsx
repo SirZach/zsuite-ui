@@ -1,6 +1,7 @@
+import { Button } from "@ui-sdk/react/button";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTrigger } from "@ui-sdk/react/drawer";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
-import { MenuIcon } from "./icons";
+import { type MouseEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { MenuIcon, SidebarCollapseIcon, SidebarExpandIcon } from "./icons";
 import { Wordmark } from "./Wordmark";
 
 export type Density = "compact" | "comfortable";
@@ -25,6 +26,14 @@ export interface AppShellProps {
   /** The mobile nav drawer's open state, for apps that open or close it themselves. Uncontrolled when omitted. */
   navOpen?: boolean;
   onNavOpenChange?: (open: boolean) => void;
+  /**
+   * Whether the sidebar is minimized to an icon rail (48rem and wider). Uncontrolled when omitted;
+   * the brand row's toggle flips it. Persisting the choice is the app's job.
+   */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  /** The uncontrolled starting state, e.g. from storage or a tablet width check. */
+  defaultCollapsed?: boolean;
   density?: Density;
   children: ReactNode;
 }
@@ -32,7 +41,8 @@ export interface AppShellProps {
 /**
  * The frame every zsuite app shares: a sidebar with the brand, app switcher, header, nav and footer,
  * then the page, which scrolls inside zs-shell-main. Below 48rem a top bar replaces the sidebar and
- * its menu button opens the same content in a drawer, rendered a second time while open.
+ * its menu button opens the same content in a drawer, rendered a second time while open. From 48rem
+ * the toggle in the brand row minimizes the sidebar to a rail of nav item icons.
  */
 export function AppShell({
   app,
@@ -42,9 +52,20 @@ export function AppShell({
   footer,
   navOpen,
   onNavOpenChange,
+  collapsed,
+  onCollapsedChange,
+  defaultCollapsed = false,
   density,
   children,
 }: AppShellProps) {
+  const sidebarId = useId();
+  const [ownCollapsed, setOwnCollapsed] = useState(defaultCollapsed);
+  const rail = collapsed ?? ownCollapsed;
+  const toggleRail = () => {
+    if (collapsed === undefined) setOwnCollapsed(!rail);
+    onCollapsedChange?.(!rail);
+  };
+
   const [ownOpen, setOwnOpen] = useState(false);
   const open = navOpen ?? ownOpen;
   const setOpen = (next: boolean) => {
@@ -67,10 +88,12 @@ export function AppShell({
     if (event.target instanceof Element && event.target.closest('[data-slot="zs-nav-item"]')) setOpen(false);
   };
 
-  const sidebar = (
+  // The drawer renders this a second time, without the rail toggle.
+  const sidebar = (toggle?: ReactNode) => (
     <>
       <div data-slot="zs-shell-brand">
         <Wordmark name={app} />
+        {toggle}
       </div>
       {apps && (
         <nav data-slot="zs-app-switcher" aria-label="zsuite apps">
@@ -98,7 +121,7 @@ export function AppShell({
   );
 
   return (
-    <div data-slot="zs-shell" data-density={density}>
+    <div data-slot="zs-shell" data-density={density} data-collapsed={rail ? "" : undefined}>
       <header data-slot="zs-shell-topbar">
         <Drawer side="start" open={open} onOpenChange={setOpen}>
           <DrawerTrigger aria-label="Menu" aria-expanded={open} data-cut="control">
@@ -106,12 +129,24 @@ export function AppShell({
           </DrawerTrigger>
           <DrawerBackdrop />
           <DrawerContent aria-label="Menu" data-density={density} onClick={closeOnNavItem}>
-            <div data-slot="zs-shell-sidebar">{sidebar}</div>
+            <div data-slot="zs-shell-sidebar">{sidebar()}</div>
           </DrawerContent>
         </Drawer>
         <Wordmark name={app} size="sm" />
       </header>
-      <aside data-slot="zs-shell-sidebar">{sidebar}</aside>
+      <aside id={sidebarId} data-slot="zs-shell-sidebar">
+        {sidebar(
+          <Button
+            data-variant="ghost"
+            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!rail}
+            aria-controls={sidebarId}
+            onClick={toggleRail}
+          >
+            {rail ? <SidebarExpandIcon /> : <SidebarCollapseIcon />}
+          </Button>,
+        )}
+      </aside>
       <main data-slot="zs-shell-main">{children}</main>
     </div>
   );
