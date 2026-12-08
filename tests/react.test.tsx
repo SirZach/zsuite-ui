@@ -3,7 +3,7 @@ import { AppShell, Badge, Money, StatTile, Wordmark } from "../src/react/index.t
 import { unregisterDom } from "./dom.ts";
 
 // Testing Library binds screen to the global document when it loads, so load it after dom.ts.
-const { cleanup, render, screen } = await import("@testing-library/react");
+const { cleanup, fireEvent, render, screen, waitFor, within } = await import("@testing-library/react");
 
 afterEach(cleanup);
 afterAll(unregisterDom);
@@ -125,5 +125,107 @@ describe("AppShell", () => {
     expect(container.querySelector('[data-slot="zs-shell"]')?.getAttribute("data-density")).toBe("compact");
     expect(screen.getByRole("link", { name: "Budget" }).getAttribute("aria-current")).toBe("page");
     expect(screen.queryByRole("navigation", { name: "zsuite apps" })).toBeNull();
+  });
+
+  test("without header or footer renders no slots for them and a closed menu", () => {
+    const { container } = render(
+      <AppShell app="zbay" nav={<a data-slot="zs-nav-item" href="/">Drafts</a>}>
+        <p>page</p>
+      </AppShell>,
+    );
+    const sidebar = container.querySelector('aside[data-slot="zs-shell-sidebar"]')!;
+    expect([...sidebar.children].map((child) => child.getAttribute("data-slot"))).toEqual(["zs-shell-brand", "zs-shell-nav"]);
+    expect(screen.getByRole("button", { name: "Menu" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("puts the header under the brand and switcher and the footer after the nav", () => {
+    const { container } = render(
+      <AppShell
+        app="znab"
+        apps={apps}
+        header={<a href="/budgets">Back</a>}
+        footer={<button type="button">Switch user</button>}
+        nav={<a data-slot="zs-nav-item" href="/budget">Budget</a>}
+      >
+        <p>grid</p>
+      </AppShell>,
+    );
+    const sidebar = container.querySelector('aside[data-slot="zs-shell-sidebar"]')!;
+    expect([...sidebar.children].map((child) => child.getAttribute("data-slot"))).toEqual([
+      "zs-shell-brand",
+      "zs-app-switcher",
+      "zs-shell-header",
+      "zs-shell-nav",
+      "zs-shell-footer",
+    ]);
+    expect(sidebar.querySelector('[data-slot="zs-shell-header"]')?.textContent).toBe("Back");
+    expect(sidebar.querySelector('[data-slot="zs-shell-footer"]')?.textContent).toBe("Switch user");
+  });
+
+  describe("the mobile menu", () => {
+    const nav = (
+      <>
+        <a data-slot="zs-nav-item" href="#budget" aria-current="page">Budget</a>
+        <a data-slot="zs-nav-item" href="#reports">Reports</a>
+      </>
+    );
+
+    function openMenu() {
+      const button = screen.getByRole("button", { name: "Menu" });
+      fireEvent.click(button);
+      return button;
+    }
+
+    // happy-dom does not return focus to the trigger on close; the browser check covers that.
+    test("opens the sidebar content in a drawer, moves focus into it and closes it with Escape", async () => {
+      render(
+        <AppShell app="znab" header={<span>Household</span>} footer={<span>Install app</span>} nav={nav}>
+          <p>grid</p>
+        </AppShell>,
+      );
+      const button = openMenu();
+      const drawer = await screen.findByRole("dialog", { name: "Menu" });
+      expect(button.getAttribute("aria-expanded")).toBe("true");
+      expect(drawer.getAttribute("aria-modal")).toBe("true");
+      const content = drawer.querySelector('[data-slot="zs-shell-sidebar"]')!;
+      expect(content.querySelector('[data-slot="zs-shell-header"]')?.textContent).toBe("Household");
+      expect(content.querySelector('[data-slot="zs-shell-footer"]')?.textContent).toBe("Install app");
+      await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true));
+
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("false"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    test("closes when a nav item inside the drawer is clicked", async () => {
+      render(<AppShell app="znab" nav={nav}><p>grid</p></AppShell>);
+      const button = openMenu();
+      const drawer = await screen.findByRole("dialog", { name: "Menu" });
+      fireEvent.click(within(drawer).getByRole("link", { name: "Reports" }));
+      await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("false"));
+    });
+
+    test("follows navOpen and reports changes through onNavOpenChange", async () => {
+      const changes: boolean[] = [];
+      const { rerender } = render(
+        <AppShell app="znab" nav={nav} navOpen={false} onNavOpenChange={(open) => changes.push(open)}>
+          <p>grid</p>
+        </AppShell>,
+      );
+      openMenu();
+      expect(changes).toEqual([true]);
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      rerender(
+        <AppShell app="znab" nav={nav} navOpen onNavOpenChange={(open) => changes.push(open)}>
+          <p>grid</p>
+        </AppShell>,
+      );
+      const drawer = await screen.findByRole("dialog", { name: "Menu" });
+      fireEvent.click(within(drawer).getByRole("link", { name: "Reports" }));
+      expect(changes).toEqual([true, false]);
+      expect(screen.getByRole("button", { name: "Menu" }).getAttribute("aria-expanded")).toBe("true");
+    });
   });
 });

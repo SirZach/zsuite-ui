@@ -53,7 +53,9 @@ import { AppShell, Badge, Money, StatTile, Wordmark } from "@zsuite/ui/react";
 <AppShell
   app="zbay"
   apps={[{ name: "znab", href: "/znab" }, { name: "zbay", href: "/" }]}
+  header={<a href="/stores">All stores</a>}
   nav={<a data-slot="zs-nav-item" href="/" aria-current="page">Drafts</a>}
+  footer={<button type="button" data-slot="button" data-variant="ghost">Sign out</button>}
 >
   <StatTile label="Drafts" value="14" delta="5 ready to list" trend="up" accent />
   <Badge tone="warning">Needs photos</Badge>
@@ -63,6 +65,12 @@ import { AppShell, Badge, Money, StatTile, Wordmark } from "@zsuite/ui/react";
 
 Everything else comes from `@ui-sdk/react`, styled by the theme. Router links can take
 `data-slot="zs-nav-item"` directly.
+
+AppShell fills the viewport: the sidebar scrolls on its own and `zs-shell-main` is the page's
+scroll container, so sticky headers stick inside it and code that scrolls the page scrolls that
+element, not `window`. `header` sits under the brand, `footer` is pinned to the bottom. Below 48rem
+a top bar with a Menu button replaces the sidebar and opens its content in a drawer from the start
+edge; a click on a `zs-nav-item` closes it. Pass `navOpen` and `onNavOpenChange` to control it.
 
 ## The Cut
 
