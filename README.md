@@ -7,7 +7,7 @@ React parts and an audit command. It ships CSS and TypeScript source, with no bu
 ## Install
 
 ```sh
-bun add github:SirZach/zsuite-ui#v0.1.2
+bun add github:SirZach/zsuite-ui#v0.1.3
 bun add --exact @ui-sdk/core@0.1.0-beta.24 @ui-sdk/react@0.1.0-beta.24
 ```
 
